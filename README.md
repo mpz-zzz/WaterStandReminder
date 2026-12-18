@@ -2,6 +2,10 @@
 
 WaterStandReminder 常驻 Windows 系统托盘，到时间就在屏幕右下角提醒你喝水、起身。浮窗不会抢走键盘焦点，打字时可以继续输入。
 
+**[下载 Windows x64 版 · v1.0.0](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.0.0/WaterStandReminder-v1.0.0-win-x64.zip)**　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
+
+完整解压到固定文件夹，双击 `WaterStandReminder.exe` 即可运行。已包含 .NET 10 桌面运行环境。首次启动默认开启开机自启动，可在设置中关闭。
+
 ## 设置与提醒
 
 <p align="center">
@@ -34,14 +38,14 @@ dotnet build .\WaterStandReminder.App\WaterStandReminder.App.csproj -c Release
 dotnet run --project .\WaterStandReminder.Tests\WaterStandReminder.Tests.csproj -c Release
 ~~~
 
-## 生成 Windows 发布包
+## 从源码生成依赖 .NET 的精简包
 
 ~~~powershell
 dotnet publish .\WaterStandReminder.App\WaterStandReminder.App.csproj -c Release --self-contained false -o .\publish
 Copy-Item -LiteralPath .\LICENSE -Destination .\publish\LICENSE
 ~~~
 
-将 `publish` 目录中的程序、DLL、两个 JSON 文件和 `LICENSE` 一起分发。调试符号文件（`.pdb`）可以省略。使用此发布包的电脑需要安装 .NET 10 桌面运行时。
+将 `publish` 目录中的程序、DLL、两个 JSON 文件和 `LICENSE` 一起分发。调试符号文件（`.pdb`）可以省略。自行构建的这个精简包需要另装 .NET 10 桌面运行时。页面顶部的 Windows 下载包已包含运行环境。
 
 ## 本地数据
 
