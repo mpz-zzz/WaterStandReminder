@@ -1,0 +1,18 @@
+# .NET build and publish
+bin/
+obj/
+/publish/
+*.pdb
+TestResults/
+
+# IDE and local files
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.log
+state.json
+state.json.tmp
+Thumbs.db
+.DS_Store
