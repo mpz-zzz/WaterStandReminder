@@ -28,6 +28,7 @@ public sealed class AppSettings
 
     public bool LaunchAtStartup { get; set; } = true;
     public bool PlaySound { get; set; } = false;
+    public string SoundName { get; set; } = "WaterDrop";
 
     public bool WorkHoursEnabled { get; set; } = false;
     public int WorkStartHour { get; set; } = 9;

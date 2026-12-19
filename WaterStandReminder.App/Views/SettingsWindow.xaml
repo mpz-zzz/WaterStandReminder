@@ -201,9 +201,23 @@
                           IsChecked="True"
                           Margin="0,0,0,8" />
 
-                <CheckBox x:Name="PlaySoundCheck"
-                          Content="弹出提醒时播放轻柔系统提示音"
-                          Margin="0,0,0,8" />
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="PlaySoundCheck"
+                              Content="提醒时播放铃声" VerticalAlignment="Center" />
+                    <ComboBox x:Name="ToneCombo" Grid.Column="1" Margin="12,0,0,0" Padding="8,4"
+                              DisplayMemberPath="Label" SelectedValuePath="Id"
+                              AutomationProperties.Name="提醒铃声" />
+                    <Button x:Name="PreviewSoundButton" Grid.Column="2" Content="试听"
+                            Style="{StaticResource SecondaryBtn}"
+                            Margin="12,0,0,0" Padding="10,3"
+                            ToolTip="只播放铃声，不改变设置或计时"
+                            Click="PreviewSound_Click" />
+                </Grid>
 
                 <Grid Margin="0,2,0,0">
                     <Grid.ColumnDefinitions>

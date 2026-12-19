@@ -289,6 +289,8 @@ static void TestSettingsStoreRoundTrip()
             {
                 WaterIntervalMinutes = 35,
                 StandIntervalMinutes = 55,
+                PlaySound = true,
+                SoundName = "Pop",
                 KeepCountingDuringFullscreen = true,
                 LaunchAtStartup = false
             },
@@ -305,8 +307,16 @@ static void TestSettingsStoreRoundTrip()
         AssertEqual(35, loaded.Settings.WaterIntervalMinutes, "WaterIntervalMinutes mismatch");
         AssertEqual(55, loaded.Settings.StandIntervalMinutes, "StandIntervalMinutes mismatch");
         AssertEqual(false, loaded.Settings.LaunchAtStartup, "LaunchAtStartup mismatch");
+        AssertEqual(true, loaded.Settings.PlaySound, "PlaySound mismatch");
+        AssertEqual("Pop", loaded.Settings.SoundName, "Selected sound was not saved");
         AssertEqual(4, loaded.Stats.WaterCount, "WaterCount mismatch");
         AssertEqual(3, loaded.Stats.StandCount, "StandCount mismatch");
+
+        File.WriteAllText(tempFile, """{"Settings":{"PlaySound":true,"WaterIntervalMinutes":37}}""");
+        var legacy = store.Load().Settings;
+        AssertEqual("WaterDrop", legacy.SoundName, "Legacy settings should keep the original chime");
+        AssertEqual(true, legacy.PlaySound, "Legacy sound preference changed");
+        AssertEqual(37, legacy.WaterIntervalMinutes, "Legacy reminder interval changed");
     }
     finally
     {

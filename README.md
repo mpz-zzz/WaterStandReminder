@@ -2,11 +2,13 @@
 
 WaterStandReminder 常驻 Windows 系统托盘，到时间就在屏幕右下角提醒你喝水、起身。浮窗不会抢走键盘焦点，打字时可以继续输入。
 
-**[下载 Windows x64 版 · v1.0.0](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.0.0/WaterStandReminder-v1.0.0-win-x64.zip)**　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
+**[下载 Windows x64 版 · v1.1.0](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.1.0/WaterStandReminder-v1.1.0-win-x64.zip)**　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
 
 完整解压到固定文件夹，双击 `WaterStandReminder.exe` 即可运行。已包含 .NET 10 桌面运行环境。首次启动默认开启开机自启动，可在设置中关闭。
 
 ## 设置与提醒
+
+**v1.1.0 新增 7 款可选铃声**　打开设置，在「提醒时播放铃声」旁选择音色并点击「试听」。
 
 <p align="center">
   <a href="docs/images/settings.png"><img src="docs/images/settings.png" width="48%" alt="提醒设置窗口，展示同时提醒、延后时间和全屏计时选项"></a>
@@ -15,6 +17,7 @@ WaterStandReminder 常驻 Windows 系统托盘，到时间就在屏幕右下角�
 
 图中把喝水和起身合并为每 40 分钟一次。想先看看效果，可以点击 **测试同时提醒**。测试不会改变今天的完成次数。
 
+- **提示音**。内置暖木轻敲、柔音钢琴、双声气泡、林间鸟鸣、轻拨琴弦、静心钟声和清澈水滴。选好铃声后可点击「试听」，无需开启声音，也不会改变计时。勾选「提醒时播放铃声」并点击「保存并应用」后，喝水、起身和合并提醒都会使用所选铃声。默认关闭声音。
 - **分开计时**。默认每 45 分钟提醒喝水，每 50 分钟提醒起身。也可以只开启其中一种提醒。
 - **暂时不方便**。在浮窗里点击「延后」，或右键托盘图标，暂停 30 分钟、1 小时、2 小时，或暂停到手动恢复。
 - **全屏与空闲**。可以在全屏看视频时继续计时，也可以设置离开电脑多久后重置久坐计时。

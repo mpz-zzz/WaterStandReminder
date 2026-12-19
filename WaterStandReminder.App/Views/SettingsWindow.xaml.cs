@@ -56,6 +56,8 @@ public partial class SettingsWindow : Window
 
         KeepFullscreenCheck.IsChecked = s.KeepCountingDuringFullscreen;
         PlaySoundCheck.IsChecked = s.PlaySound;
+        ToneCombo.ItemsSource = ReminderChime.Tones;
+        ToneCombo.SelectedValue = ReminderChime.Resolve(s.SoundName);
 
         WorkHoursCheck.IsChecked = s.WorkHoursEnabled;
         WorkStartBox.Text = $"{s.WorkStartHour:D2}:{s.WorkStartMinute:D2}";
@@ -108,6 +110,19 @@ public partial class SettingsWindow : Window
         return $"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2}";
     }
 
+    private async void PreviewSound_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewSoundButton.IsEnabled = false;
+        try
+        {
+            await ReminderChime.PlayAsync((string)ToneCombo.SelectedValue);
+        }
+        finally
+        {
+            PreviewSoundButton.IsEnabled = true;
+        }
+    }
+
     private void TestWater_Click(object sender, RoutedEventArgs e)
         => _onTestPopup(ReminderType.Water);
 
@@ -149,6 +164,7 @@ public partial class SettingsWindow : Window
             IdleResetMinutes = idleMin,
             KeepCountingDuringFullscreen = KeepFullscreenCheck.IsChecked == true,
             PlaySound = PlaySoundCheck.IsChecked == true,
+            SoundName = (string)ToneCombo.SelectedValue,
             WorkHoursEnabled = WorkHoursCheck.IsChecked == true,
             WorkStartHour = startHour,
             WorkStartMinute = startMinute,

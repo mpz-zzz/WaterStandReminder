@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Media;
 using System.Windows.Forms;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -211,7 +210,7 @@ internal sealed class TrayCoordinator : IDisposable
 
         if (_scheduler.Settings.PlaySound)
         {
-            SystemSounds.Asterisk.Play();
+            _ = ReminderChime.PlayAsync(_scheduler.Settings.SoundName);
         }
 
         ReminderPopupWindow? popup = null;
