@@ -2,11 +2,11 @@
 
 WaterStandReminder 常驻 Windows 系统托盘，到时间就在屏幕右下角提醒你喝水、起身或远眺。浮窗不会抢走键盘焦点，打字时可以继续输入。
 
-**[下载 Windows x64 版 · v1.1.0](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.1.0/WaterStandReminder-v1.1.0-win-x64.zip)**　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
+**[下载 Windows x64 版 · v1.2.0](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.2.0/WaterStandReminder-v1.2.0-win-x64.zip)**　·　[更新说明与校验值](https://github.com/mpz-zzz/WaterStandReminder/releases/tag/v1.2.0)　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
 
 完整解压到固定文件夹，双击 `WaterStandReminder.exe` 即可运行。已包含 .NET 10 桌面运行环境。首次启动默认开启开机自启动，可在设置中关闭。
 
-**远眺和自由组合功能已加入当前源码。** 上方 v1.1.0 下载包尚未包含这两项功能，体验新版请参照[从源码运行](#从源码运行)。
+**从旧版升级**时，请先右键托盘图标选择「退出」，再将新版完整解压到原程序目录，启动 `WaterStandReminder.exe`。原有设置和当日统计会保留，倒计时重新开始。新版默认开启远眺提醒，可在「提醒项目」中取消勾选。
 
 ## 设置与提醒
 
