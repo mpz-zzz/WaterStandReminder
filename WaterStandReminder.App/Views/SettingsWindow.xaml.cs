@@ -14,6 +14,20 @@ public partial class SettingsWindow : Window
     private readonly Action<ReminderType> _onTestPopup;
     private readonly DispatcherTimer _refreshTimer;
 
+    private sealed record Mode(ReminderType Group, string Label);
+
+    private sealed class ScheduleRow(ReminderType type, int minutes)
+    {
+        public ReminderType Type { get; } = type;
+        public string Label => Type.Label();
+        public string PreviewLabel => $"测试{Label}";
+        public string IntervalLabel => $"{Label}间隔（分钟）";
+        public string Minutes { get; set; } = minutes.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private readonly AppSettings _draft;
+    private readonly Dictionary<ReminderType, ScheduleRow> _rows = new();
+
     public SettingsWindow(
         AppSettings currentSettings,
         Func<ReminderSnapshot> getSnapshot,
@@ -21,12 +35,19 @@ public partial class SettingsWindow : Window
         Action<ReminderType> onTestPopup)
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height - 16;
 
         _getSnapshot = getSnapshot;
         _onSave = onSave;
         _onTestPopup = onTestPopup;
 
-        LoadFromSettings(currentSettings);
+        _draft = currentSettings.Clone();
+        LoadFromSettings(_draft);
+        foreach (var check in new[] { EnableWaterCheck, EnableStandCheck, EnableEyeBreakCheck })
+        {
+            check.Checked += Activities_Changed;
+            check.Unchecked += Activities_Changed;
+        }
         RefreshSummary();
 
         _refreshTimer = new DispatcherTimer
@@ -42,13 +63,9 @@ public partial class SettingsWindow : Window
     private void LoadFromSettings(AppSettings s)
     {
         EnableWaterCheck.IsChecked = s.EnableWaterReminder;
-        WaterIntervalBox.Text = s.WaterIntervalMinutes.ToString(CultureInfo.InvariantCulture);
-
         EnableStandCheck.IsChecked = s.EnableStandReminder;
-        StandIntervalBox.Text = s.StandIntervalMinutes.ToString(CultureInfo.InvariantCulture);
-
-        EnableCombinedCheck.IsChecked = s.EnableCombinedReminder;
-        CombinedIntervalBox.Text = s.CombinedIntervalMinutes.ToString(CultureInfo.InvariantCulture);
+        EnableEyeBreakCheck.IsChecked = s.EnableEyeBreakReminder;
+        RefreshModes();
 
         PopupDurationBox.Text = s.PopupDurationSeconds.ToString(CultureInfo.InvariantCulture);
         SnoozeMinutesBox.Text = s.SnoozeMinutes.ToString(CultureInfo.InvariantCulture);
@@ -69,7 +86,7 @@ public partial class SettingsWindow : Window
     private void RefreshSummary()
     {
         var snap = _getSnapshot();
-        StatsBannerText.Text = $"今日完成：喝水 {snap.TodayWaterCount} 次 · 起身活动 {snap.TodayStandCount} 次";
+        StatsBannerText.Text = $"今日完成：喝水 {snap.TodayWaterCount} 次 · 起身 {snap.TodayStandCount} 次 · 远眺 {snap.TodayEyeBreakCount} 次";
 
         if (snap.IsPaused)
         {
@@ -85,22 +102,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var parts = new List<string>(3);
-        if (snap.WaterRemaining.HasValue)
-        {
-            parts.Add($"喝水 {FormatCountdown(snap.WaterRemaining.Value)}");
-        }
-        if (snap.StandRemaining.HasValue)
-        {
-            parts.Add($"起身 {FormatCountdown(snap.StandRemaining.Value)}");
-        }
-        if (snap.CombinedRemaining.HasValue)
-        {
-            parts.Add($"同时 {FormatCountdown(snap.CombinedRemaining.Value)}");
-        }
-
-        CountdownBannerText.Text = parts.Count > 0
-            ? $"距离下次提醒：{string.Join("  |  ", parts)}"
+        CountdownBannerText.Text = snap.Countdowns.Count > 0
+            ? "当前倒计时：" + string.Join("  |  ", snap.Countdowns.Select(c => $"{c.Type.Label()} {FormatCountdown(c.Remaining)}"))
             : "当前未开启任何提醒";
     }
 
@@ -123,21 +126,92 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void TestWater_Click(object sender, RoutedEventArgs e)
-        => _onTestPopup(ReminderType.Water);
+    private void Activities_Changed(object sender, RoutedEventArgs e)
+    {
+        _draft.EnableWaterReminder = EnableWaterCheck.IsChecked == true;
+        _draft.EnableStandReminder = EnableStandCheck.IsChecked == true;
+        _draft.EnableEyeBreakReminder = EnableEyeBreakCheck.IsChecked == true;
+        RefreshModes();
+    }
 
-    private void TestStand_Click(object sender, RoutedEventArgs e)
-        => _onTestPopup(ReminderType.Stand);
+    private void RefreshModes()
+    {
+        var enabled = _draft.EnabledTypes;
+        var selected = _draft.CombinedTypes & enabled;
+        var modes = new List<Mode>();
+        if (enabled.IsGroup())
+        {
+            modes.Add(new(ReminderType.None, "分开提醒"));
+            modes.Add(new(enabled, "全部同时提醒"));
+            if (enabled == ReminderType.All)
+            {
+                foreach (var pair in new[] { ReminderType.WaterStand, ReminderType.WaterEye, ReminderType.StandEye })
+                    modes.Add(new(pair, $"{pair.Label()} 同时提醒，{(enabled ^ pair).Label()}单独提醒"));
+            }
+        }
+        else
+        {
+            modes.Add(new(ReminderType.None, enabled == ReminderType.None ? "未开启提醒" : "单独提醒"));
+        }
 
-    private void TestBoth_Click(object sender, RoutedEventArgs e)
-        => _onTestPopup(ReminderType.Both);
+        ModeCombo.IsEnabled = modes.Count > 1;
+        ModeCombo.ItemsSource = modes;
+        ModeCombo.SelectedValue = selected.IsGroup() ? selected : ReminderType.None;
+    }
+
+    private void ModeCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (ModeCombo.SelectedItem is Mode mode)
+        {
+            _draft.CombinedTypes = mode.Group;
+            RefreshSchedules();
+        }
+    }
+
+    private void RefreshSchedules()
+    {
+        var rows = new List<ScheduleRow>();
+        foreach (var type in _draft.GetSchedules())
+        {
+            if (!_rows.TryGetValue(type, out var row))
+            {
+                row = new ScheduleRow(type, _draft.IntervalMinutes(type));
+                _rows.Add(type, row);
+            }
+            rows.Add(row);
+        }
+        Schedules.ItemsSource = rows;
+        ScheduleHint.Text = rows.Count switch
+        {
+            0 => "保存后将关闭所有提醒。",
+            _ when _draft.CombinedTypes.HasFlag(ReminderType.EyeBreak) => "同一组只弹一次，远眺 20 秒结束后整组记为完成。",
+            _ when _draft.EnableEyeBreakReminder => "远眺时看向 6 米外的物体，让双眼休息 20 秒。",
+            1 => "提醒间隔可设为 1–480 分钟。",
+            _ => "各自计时，同一时间到期也会分别弹出。"
+        };
+    }
+
+    private void TestSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ScheduleRow row }) _onTestPopup(row.Type);
+    }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryParsePositiveInt(WaterIntervalBox.Text, 1, 480, "喝水间隔", out var waterMin) ||
-            !TryParsePositiveInt(StandIntervalBox.Text, 1, 480, "久坐间隔", out var standMin) ||
-            !TryParsePositiveInt(CombinedIntervalBox.Text, 1, 480, "同时提醒间隔", out var combinedMin) ||
-            !TryParsePositiveInt(PopupDurationBox.Text, 3, 60, "浮窗停留时长", out var popupSec) ||
+        foreach (var type in _draft.GetSchedules())
+        {
+            if (!TryParsePositiveInt(_rows[type].Minutes, 1, 480, type.Label() + "间隔", out var minutes))
+                return;
+            switch (type)
+            {
+                case ReminderType.Water: _draft.WaterIntervalMinutes = minutes; break;
+                case ReminderType.Stand: _draft.StandIntervalMinutes = minutes; break;
+                case ReminderType.EyeBreak: _draft.EyeBreakIntervalMinutes = minutes; break;
+                default: _draft.CombinedIntervalMinutes = minutes; break;
+            }
+        }
+
+        if (!TryParsePositiveInt(PopupDurationBox.Text, 3, 60, "浮窗停留时长", out var popupSec) ||
             !TryParsePositiveInt(SnoozeMinutesBox.Text, 1, 60, "延后时间", out var snoozeMin) ||
             !TryParsePositiveInt(IdleResetBox.Text, 0, 120, "无操作重置时间", out var idleMin))
         {
@@ -151,27 +225,19 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var updated = new AppSettings
-        {
-            EnableWaterReminder = EnableWaterCheck.IsChecked == true,
-            WaterIntervalMinutes = waterMin,
-            EnableStandReminder = EnableStandCheck.IsChecked == true,
-            StandIntervalMinutes = standMin,
-            EnableCombinedReminder = EnableCombinedCheck.IsChecked == true,
-            CombinedIntervalMinutes = combinedMin,
-            PopupDurationSeconds = popupSec,
-            SnoozeMinutes = snoozeMin,
-            IdleResetMinutes = idleMin,
-            KeepCountingDuringFullscreen = KeepFullscreenCheck.IsChecked == true,
-            PlaySound = PlaySoundCheck.IsChecked == true,
-            SoundName = (string)ToneCombo.SelectedValue,
-            WorkHoursEnabled = WorkHoursCheck.IsChecked == true,
-            WorkStartHour = startHour,
-            WorkStartMinute = startMinute,
-            WorkEndHour = endHour,
-            WorkEndMinute = endMinute,
-            LaunchAtStartup = LaunchAtStartupCheck.IsChecked == true
-        };
+        var updated = _draft;
+        updated.PopupDurationSeconds = popupSec;
+        updated.SnoozeMinutes = snoozeMin;
+        updated.IdleResetMinutes = idleMin;
+        updated.KeepCountingDuringFullscreen = KeepFullscreenCheck.IsChecked == true;
+        updated.PlaySound = PlaySoundCheck.IsChecked == true;
+        updated.SoundName = (string)ToneCombo.SelectedValue;
+        updated.WorkHoursEnabled = WorkHoursCheck.IsChecked == true;
+        updated.WorkStartHour = startHour;
+        updated.WorkStartMinute = startMinute;
+        updated.WorkEndHour = endHour;
+        updated.WorkEndMinute = endMinute;
+        updated.LaunchAtStartup = LaunchAtStartupCheck.IsChecked == true;
 
         var startupResult = StartupManager.SetEnabled(updated.LaunchAtStartup);
         if (!startupResult.Success && !string.IsNullOrEmpty(startupResult.ErrorMessage))

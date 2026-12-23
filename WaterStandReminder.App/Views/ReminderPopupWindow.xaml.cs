@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -26,9 +27,11 @@ public partial class ReminderPopupWindow : Window
     private readonly Action<PopupOutcome> _onResolved;
 
     private TimeSpan _remaining;
+    private Stopwatch? _eyeBreakTimer;
     private bool _isHovered;
-    private bool _isResolved;
     private bool _isClosingAnimated;
+
+    public ReminderType Type => _reminder.Type;
 
     public ReminderPopupWindow(
         ReminderEvent reminder,
@@ -52,6 +55,11 @@ public partial class ReminderPopupWindow : Window
         _autoCloseTimer.Tick += AutoCloseTimer_Tick;
 
         Loaded += ReminderPopupWindow_Loaded;
+        Closed += (_, _) =>
+        {
+            _autoCloseTimer.Stop();
+            if (!_isClosingAnimated) _onResolved(PopupOutcome.Dismissed);
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -92,6 +100,17 @@ public partial class ReminderPopupWindow : Window
 
         switch (reminder.Type)
         {
+            case ReminderType.WaterEye:
+            case ReminderType.StandEye:
+            case ReminderType.All:
+            case ReminderType.EyeBreak:
+                IconGlyph.Visibility = Visibility.Collapsed;
+                EyeIcon.Visibility = Visibility.Visible;
+                IconBadge.Background = CreateBrush(40, 167, 139, 250);
+                CompleteButton.Background = CreateBrush(255, 109, 75, 205);
+                ProgressFill.Fill = CreateBrush(255, 196, 181, 253);
+                break;
+
             case ReminderType.Water:
                 IconGlyph.Text = "💧";
                 IconGlyph.FontSize = 19;
@@ -108,7 +127,7 @@ public partial class ReminderPopupWindow : Window
                 ProgressFill.Fill = CreateBrush(255, 52, 211, 153);
                 break;
 
-            case ReminderType.Both:
+            case ReminderType.WaterStand:
                 IconGlyph.Text = "💧🚶";
                 IconGlyph.FontSize = 13.5;
                 IconBadge.Background = CreateBrush(34, 45, 212, 191);
@@ -180,7 +199,22 @@ public partial class ReminderPopupWindow : Window
 
     private void AutoCloseTimer_Tick(object? sender, EventArgs e)
     {
-        if (_isHovered || _isClosingAnimated)
+        if (_isClosingAnimated)
+        {
+            return;
+        }
+
+        if (_eyeBreakTimer is not null)
+        {
+            // The pointer usually stays over the button while the user looks away.
+            var seconds = Math.Max(0, ReminderEvent.EyeBreakSeconds - _eyeBreakTimer.Elapsed.TotalSeconds);
+            TitleText.Text = $"远眺中 · 还剩 {Math.Ceiling(seconds)} 秒";
+            ProgressFill.Width = (ActualWidth - 16) * seconds / ReminderEvent.EyeBreakSeconds;
+            if (seconds <= 0) ResolveAndClose(PopupOutcome.Completed);
+            return;
+        }
+
+        if (_isHovered)
         {
             return;
         }
@@ -204,7 +238,22 @@ public partial class ReminderPopupWindow : Window
         => _isHovered = false;
 
     private void CompleteButton_Click(object sender, RoutedEventArgs e)
-        => ResolveAndClose(PopupOutcome.Completed);
+    {
+        if (!Type.HasFlag(ReminderType.EyeBreak))
+        {
+            ResolveAndClose(PopupOutcome.Completed);
+            return;
+        }
+
+        if (_eyeBreakTimer is not null)
+        {
+            ResolveAndClose(PopupOutcome.Dismissed);
+            return;
+        }
+
+        _eyeBreakTimer = Stopwatch.StartNew();
+        CompleteButton.Content = "取消计时";
+    }
 
     private void SnoozeButton_Click(object sender, RoutedEventArgs e)
         => ResolveAndClose(PopupOutcome.Snoozed);
@@ -222,11 +271,7 @@ public partial class ReminderPopupWindow : Window
         _isClosingAnimated = true;
         _autoCloseTimer.Stop();
 
-        if (!_isResolved)
-        {
-            _isResolved = true;
-            _onResolved(outcome);
-        }
+        _onResolved(outcome);
 
         var fadeOut = new DoubleAnimation(RootCard.Opacity, 0, TimeSpan.FromMilliseconds(160));
         fadeOut.Completed += (_, _) => Close();

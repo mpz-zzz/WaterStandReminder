@@ -16,14 +16,15 @@ internal sealed class TrayCoordinator : IDisposable
     private readonly NotifyIcon _trayIcon;
     private readonly Icon _icon;
 
-    private readonly ToolStripMenuItem _waterStatusItem;
-    private readonly ToolStripMenuItem _standStatusItem;
-    private readonly ToolStripMenuItem _combinedStatusItem;
+    private readonly List<ToolStripMenuItem> _statusItems = [];
+    private readonly ToolStripMenuItem _testMenu = new("测试提醒");
+    private readonly ToolStripMenuItem _resetMenu = new("重置计时");
     private readonly ToolStripMenuItem _statsStatusItem;
     private readonly ToolStripMenuItem _pauseMenuItem;
     private readonly ToolStripMenuItem _resumeItem;
 
     private ReminderPopupWindow? _activePopup;
+    private bool _isTestPopup;
     private SettingsWindow? _settingsWindow;
     private bool _isSessionLocked;
     private bool _disposed;
@@ -42,10 +43,7 @@ internal sealed class TrayCoordinator : IDisposable
 
         _icon = TrayIconFactory.CreateWaterDropIcon();
 
-        _waterStatusItem = new ToolStripMenuItem("💧 喝水: --") { Enabled = false };
-        _standStatusItem = new ToolStripMenuItem("🚶 久坐: --") { Enabled = false };
-        _combinedStatusItem = new ToolStripMenuItem("💧🚶 同时: --") { Enabled = false };
-        _statsStatusItem = new ToolStripMenuItem("今日: 喝水 0 次 · 起身 0 次") { Enabled = false };
+        _statsStatusItem = new ToolStripMenuItem { Enabled = false };
         _resumeItem = new ToolStripMenuItem("恢复提醒", null, (_, _) => ResumeReminders());
         _pauseMenuItem = BuildPauseMenu();
 
@@ -54,7 +52,7 @@ internal sealed class TrayCoordinator : IDisposable
         {
             Icon = _icon,
             Visible = true,
-            Text = "喝水与防久坐提醒",
+            Text = "喝水、起身与远眺提醒",
             ContextMenuStrip = menu
         };
         _trayIcon.DoubleClick += (_, _) => ShowSettings();
@@ -107,38 +105,40 @@ internal sealed class TrayCoordinator : IDisposable
     private ContextMenuStrip BuildContextMenu()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add(_waterStatusItem);
-        menu.Items.Add(_standStatusItem);
-        menu.Items.Add(_combinedStatusItem);
+        for (var i = 0; i < 3; i++)
+        {
+            var status = new ToolStripMenuItem { Enabled = false };
+            _statusItems.Add(status);
+            menu.Items.Add(status);
+        }
         menu.Items.Add(_statsStatusItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("立即测试喝水提醒", null, (_, _) => TriggerTestPopup(ReminderType.Water)));
-        menu.Items.Add(new ToolStripMenuItem("立即测试久坐提醒", null, (_, _) => TriggerTestPopup(ReminderType.Stand)));
-        menu.Items.Add(new ToolStripMenuItem("立即测试同时提醒（喝水+起立）", null, (_, _) => TriggerTestPopup(ReminderType.Both)));
+        menu.Items.Add(_testMenu);
         menu.Items.Add(_pauseMenuItem);
-
-        var resetMenu = new ToolStripMenuItem("重置计时");
-        resetMenu.DropDownItems.Add("重置喝水计时", null, (_, _) =>
-        {
-            _scheduler.ResetTimer(ReminderType.Water);
-            RefreshMenuAndTooltip();
-        });
-        resetMenu.DropDownItems.Add("重置久坐计时", null, (_, _) =>
-        {
-            _scheduler.ResetTimer(ReminderType.Stand);
-            RefreshMenuAndTooltip();
-        });
-        resetMenu.DropDownItems.Add("重置同时提醒计时", null, (_, _) =>
-        {
-            _scheduler.ResetTimer(ReminderType.Both);
-            RefreshMenuAndTooltip();
-        });
-        menu.Items.Add(resetMenu);
+        menu.Items.Add(_resetMenu);
+        BuildScheduleMenus();
 
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("设置...", null, (_, _) => ShowSettings()));
         menu.Items.Add(new ToolStripMenuItem("退出", null, (_, _) => System.Windows.Application.Current.Shutdown()));
         return menu;
+    }
+
+    private void BuildScheduleMenus()
+    {
+        _testMenu.DropDownItems.Clear();
+        _resetMenu.DropDownItems.Clear();
+        foreach (var type in _scheduler.Settings.GetSchedules())
+        {
+            _testMenu.DropDownItems.Add(type.Label(), null, (_, _) => TriggerTestPopup(type));
+            _resetMenu.DropDownItems.Add(type.Label(), null, (_, _) =>
+            {
+                if (_activePopup?.Type == type) _activePopup.ResolveAndClose(PopupOutcome.Dismissed);
+                _scheduler.ResetTimer(type);
+                RefreshMenuAndTooltip();
+            });
+        }
+        _testMenu.Enabled = _resetMenu.Enabled = _testMenu.DropDownItems.Count > 0;
     }
 
     private ToolStripMenuItem BuildPauseMenu()
@@ -155,6 +155,7 @@ internal sealed class TrayCoordinator : IDisposable
 
     private void PauseFor(TimeSpan? duration)
     {
+        CloseEyeBreak();
         _scheduler.PauseFor(duration, DateTimeOffset.Now);
         RefreshMenuAndTooltip();
     }
@@ -168,22 +169,28 @@ internal sealed class TrayCoordinator : IDisposable
     private void ApplyNewSettings(AppSettings updated)
     {
         updated.Normalize();
+        if (_activePopup is { } popup && (_isTestPopup || !updated.GetSchedules().Contains(popup.Type)
+            || updated.IntervalMinutes(popup.Type) != _scheduler.Settings.IntervalMinutes(popup.Type)))
+        {
+            popup.ResolveAndClose(PopupOutcome.Dismissed);
+        }
         _state.Settings = updated;
         _scheduler.UpdateSettings(updated);
+        BuildScheduleMenus();
         SaveState();
         RefreshMenuAndTooltip();
     }
 
     private void TriggerTestPopup(ReminderType type)
     {
-        var ev = type switch
+        if (_activePopup is not null && !_isTestPopup)
         {
-            ReminderType.Water => new ReminderEvent(ReminderType.Water, "该喝口水啦（测试）", "喝几口温水，无焦点浮窗不会打断当前操作。", "我已喝水"),
-            ReminderType.Stand => new ReminderEvent(ReminderType.Stand, "起身活动一下（测试）", "站起来伸展 1–2 分钟，全屏看视频时也会正常弹出。", "我已起身活动"),
-            _ => new ReminderEvent(ReminderType.Both, "该喝水并起身活动啦（测试）", "站起来伸展 1–2 分钟，顺便喝几口温水补充水分。", "我已喝水并起身")
-        };
+            ShowBalloonTip("正在提醒", "请先处理当前提醒，再测试浮窗。");
+            return;
+        }
 
-        ShowPopup(ev, isTest: true);
+        var ev = ReminderEvent.Create(type);
+        ShowPopup(ev with { Title = ev.Title + "（测试）" }, isTest: true);
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -192,7 +199,7 @@ internal sealed class TrayCoordinator : IDisposable
         var idle = SystemMonitor.GetIdleDuration();
         var isFullscreen = SystemMonitor.IsForegroundWindowFullscreen();
 
-        var dueEvents = _scheduler.Tick(now, idle, isFullscreen, _isSessionLocked);
+        var dueEvents = _scheduler.Tick(now, idle, isFullscreen, _isSessionLocked, canShowReminder: _activePopup is null);
         foreach (var ev in dueEvents)
         {
             ShowPopup(ev, isTest: false);
@@ -201,6 +208,14 @@ internal sealed class TrayCoordinator : IDisposable
         if (now.Second % 5 == 0)
         {
             RefreshMenuAndTooltip();
+        }
+    }
+
+    private void CloseEyeBreak()
+    {
+        if (_activePopup?.Type.HasFlag(ReminderType.EyeBreak) == true)
+        {
+            _activePopup.ResolveAndClose(PopupOutcome.Dismissed);
         }
     }
 
@@ -213,8 +228,7 @@ internal sealed class TrayCoordinator : IDisposable
             _ = ReminderChime.PlayAsync(_scheduler.Settings.SoundName);
         }
 
-        ReminderPopupWindow? popup = null;
-        popup = new ReminderPopupWindow(
+        var popup = new ReminderPopupWindow(
             ev,
             _scheduler.Settings.SnoozeMinutes,
             _scheduler.Settings.PopupDurationSeconds,
@@ -237,21 +251,17 @@ internal sealed class TrayCoordinator : IDisposable
                             break;
                     }
                 }
-                else if (outcome == PopupOutcome.Completed)
-                {
-                    _scheduler.CompleteReminder(ev.Type, DateTimeOffset.Now);
-                    SaveState();
-                }
 
-                if (ReferenceEquals(_activePopup, popup))
+                if (ev.Type.HasFlag(ReminderType.EyeBreak) && outcome == PopupOutcome.Completed && _scheduler.Settings.PlaySound)
                 {
-                    _activePopup = null;
+                    _ = ReminderChime.PlayAsync(_scheduler.Settings.SoundName);
                 }
 
                 RefreshMenuAndTooltip();
             });
 
         _activePopup = popup;
+        _isTestPopup = isTest;
         popup.Closed += (_, _) =>
         {
             if (ReferenceEquals(_activePopup, popup))
@@ -266,39 +276,34 @@ internal sealed class TrayCoordinator : IDisposable
     {
         var snap = _scheduler.GetSnapshot(DateTimeOffset.Now);
 
-        _waterStatusItem.Text = snap.WaterRemaining.HasValue
-            ? $"💧 喝水倒计时: {FormatDuration(snap.WaterRemaining.Value)}"
-            : "💧 喝水提醒: 已关闭";
+        for (var i = 0; i < _statusItems.Count; i++)
+        {
+            var item = _statusItems[i];
+            item.Visible = i < snap.Countdowns.Count;
+            if (i >= snap.Countdowns.Count) continue;
+            var countdown = snap.Countdowns[i];
+            item.Text = $"{countdown.Type.Label()}  {FormatDuration(countdown.Remaining)}";
+        }
 
-        _standStatusItem.Text = snap.StandRemaining.HasValue
-            ? $"🚶 久坐倒计时: {FormatDuration(snap.StandRemaining.Value)}"
-            : "🚶 久坐提醒: 已关闭";
-
-        _combinedStatusItem.Text = snap.CombinedRemaining.HasValue
-            ? $"💧🚶 同时提醒倒计时: {FormatDuration(snap.CombinedRemaining.Value)}"
-            : "💧🚶 同时提醒: 已关闭";
-
-        _statsStatusItem.Text = $"今日: 喝水 {snap.TodayWaterCount} 次 · 起身 {snap.TodayStandCount} 次";
+        _statsStatusItem.Text = $"今日: 喝水 {snap.TodayWaterCount} 次 · 起身 {snap.TodayStandCount} 次 · 远眺 {snap.TodayEyeBreakCount} 次";
         _resumeItem.Enabled = snap.IsPaused;
 
         string tooltip;
         if (snap.IsPaused)
         {
             tooltip = snap.PausedUntil.HasValue
-                ? $"喝水久坐提醒 - 已暂停至 {snap.PausedUntil.Value.LocalDateTime:HH:mm}"
-                : "喝水久坐提醒 - 已暂停";
+                ? $"提醒已暂停至 {snap.PausedUntil.Value.LocalDateTime:HH:mm}"
+                : "提醒已暂停";
         }
         else if (snap.IsOutsideWorkHours)
         {
-            tooltip = "喝水久坐提醒 - 非提醒时段";
+            tooltip = "当前处于非提醒时段";
         }
         else
         {
-            var items = new List<string>(3);
-            if (snap.WaterRemaining.HasValue) items.Add($"水{(int)Math.Ceiling(snap.WaterRemaining.Value.TotalMinutes)}m");
-            if (snap.StandRemaining.HasValue) items.Add($"坐{(int)Math.Ceiling(snap.StandRemaining.Value.TotalMinutes)}m");
-            if (snap.CombinedRemaining.HasValue) items.Add($"双{(int)Math.Ceiling(snap.CombinedRemaining.Value.TotalMinutes)}m");
-            tooltip = items.Count > 0 ? string.Join(" | ", items) : "喝水久坐提醒 - 未开启";
+            tooltip = snap.Countdowns.Count == 0
+                ? "当前未开启任何提醒"
+                : string.Join(" | ", snap.Countdowns.Select(c => $"{c.Type.Label()} {Math.Ceiling(c.Remaining.TotalMinutes)} 分钟"));
         }
 
         // NotifyIcon.Text has a hard 63-char limit on older Windows / 127-char limit on Win10+.
@@ -316,6 +321,7 @@ internal sealed class TrayCoordinator : IDisposable
         if (e.Reason == SessionSwitchReason.SessionLock)
         {
             _isSessionLocked = true;
+            _tickTimer.Dispatcher.BeginInvoke(CloseEyeBreak);
         }
         else if (e.Reason == SessionSwitchReason.SessionUnlock)
         {

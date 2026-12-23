@@ -7,6 +7,7 @@ public sealed class DailyStats
     public string Date { get; set; } = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
     public int WaterCount { get; set; }
     public int StandCount { get; set; }
+    public int EyeBreakCount { get; set; }
 }
 
 public sealed class PersistedState
@@ -99,6 +100,7 @@ public sealed class SettingsStore
             stats.Date = todayText;
             stats.WaterCount = 0;
             stats.StandCount = 0;
+            stats.EyeBreakCount = 0;
         }
     }
 }

@@ -7,28 +7,32 @@ public sealed class ReminderScheduler
     private AppSettings _settings;
     private readonly DailyStats _stats;
 
-    private TimeSpan _waterRemaining;
-    private TimeSpan _standRemaining;
-    private TimeSpan _combinedRemaining;
+    private sealed class TimerState(ReminderType type, int minutes)
+    {
+        public ReminderType Type { get; } = type;
+        public TimeSpan Interval { get; } = TimeSpan.FromMinutes(minutes);
+        public TimeSpan Remaining { get; set; } = TimeSpan.FromMinutes(minutes);
+        public bool AwaitingResponse { get; set; }
+
+        public void Reset(TimeSpan? delay = null)
+        {
+            AwaitingResponse = false;
+            Remaining = delay ?? Interval;
+        }
+    }
+
+    private TimerState[] _timers = [];
 
     private DateTimeOffset? _lastTickAt;
     private DateTimeOffset? _lockedSince;
     private bool _isPaused;
     private DateTimeOffset? _pausedUntil;
-    private bool _waterAwaitingResponse;
-    private bool _standAwaitingResponse;
-    private bool _combinedAwaitingResponse;
 
     public ReminderScheduler(AppSettings settings, DailyStats? stats = null)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        _settings = settings.Clone();
-        _settings.Normalize();
+        _settings = settings;
         _stats = stats ?? new DailyStats();
-
-        _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-        _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-        _combinedRemaining = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
+        UpdateSettings(settings);
     }
 
     public DailyStats Stats => _stats;
@@ -38,7 +42,8 @@ public sealed class ReminderScheduler
         DateTimeOffset now,
         TimeSpan idleDuration,
         bool isFullscreen,
-        bool isSessionLocked)
+        bool isSessionLocked,
+        bool canShowReminder = true)
     {
         SettingsStore.NormalizeStatsDate(_stats, DateOnly.FromDateTime(now.LocalDateTime));
 
@@ -88,205 +93,48 @@ public sealed class ReminderScheduler
             return Array.Empty<ReminderEvent>();
         }
 
-        if (_settings.EnableWaterReminder && !_waterAwaitingResponse)
+        foreach (var timer in _timers)
         {
-            _waterRemaining -= elapsed;
-            if (_waterRemaining < TimeSpan.Zero)
-            {
-                _waterRemaining = TimeSpan.Zero;
-            }
+            if (timer.AwaitingResponse) continue;
+            timer.Remaining = timer.Remaining > elapsed ? timer.Remaining - elapsed : TimeSpan.Zero;
         }
 
-        if (_settings.EnableStandReminder && !_standAwaitingResponse)
-        {
-            _standRemaining -= elapsed;
-            if (_standRemaining < TimeSpan.Zero)
-            {
-                _standRemaining = TimeSpan.Zero;
-            }
-        }
+        // Independent schedules stay separate even at identical intervals.
+        // They keep counting while a popup is visible and wait at zero in order.
+        if (!canShowReminder || _timers.Any(t => t.AwaitingResponse)) return [];
+        var due = _timers.FirstOrDefault(t => t.Remaining == TimeSpan.Zero);
+        if (due is null) return [];
 
-        if (_settings.EnableCombinedReminder && !_combinedAwaitingResponse)
-        {
-            _combinedRemaining -= elapsed;
-            if (_combinedRemaining < TimeSpan.Zero)
-            {
-                _combinedRemaining = TimeSpan.Zero;
-            }
-        }
-
-        var due = new List<ReminderEvent>(1);
-        var waterDue = _settings.EnableWaterReminder && !_waterAwaitingResponse && _waterRemaining <= TimeSpan.Zero;
-        var standDue = _settings.EnableStandReminder && !_standAwaitingResponse && _standRemaining <= TimeSpan.Zero;
-        var combinedDue = _settings.EnableCombinedReminder && !_combinedAwaitingResponse && _combinedRemaining <= TimeSpan.Zero;
-
-        if (combinedDue || (waterDue && standDue))
-        {
-            if (combinedDue)
-            {
-                _combinedAwaitingResponse = true;
-            }
-            if (waterDue)
-            {
-                _waterAwaitingResponse = true;
-            }
-            if (standDue)
-            {
-                _standAwaitingResponse = true;
-            }
-
-            var message = combinedDue
-                ? $"距离上次提醒已过 {_settings.CombinedIntervalMinutes} 分钟，站起来伸展 1–2 分钟，顺便喝几口温水吧。"
-                : "喝水和起身活动时间都到啦，站起来伸展 1–2 分钟，顺便喝几口温水吧。";
-
-            due.Add(new ReminderEvent(
-                ReminderType.Both,
-                "该喝水并起身活动啦",
-                message,
-                "我已喝水并起身"));
-        }
-        else if (standDue)
-        {
-            _standAwaitingResponse = true;
-            due.Add(new ReminderEvent(
-                ReminderType.Stand,
-                "起身活动一下",
-                $"你已经连续坐了 {_settings.StandIntervalMinutes} 分钟，站起来伸展 1–2 分钟吧。",
-                "我已起身活动"));
-        }
-        else if (waterDue)
-        {
-            _waterAwaitingResponse = true;
-            due.Add(new ReminderEvent(
-                ReminderType.Water,
-                "该喝口水啦",
-                $"距离上次喝水已过 {_settings.WaterIntervalMinutes} 分钟，补充几口温水吧。",
-                "我已喝水"));
-        }
-
-        return due;
+        due.AwaitingResponse = true;
+        return [ReminderEvent.Create(due.Type)];
     }
 
     public void CompleteReminder(ReminderType type, DateTimeOffset now)
     {
+        var timer = FindTimer(type);
+        if (timer is not { AwaitingResponse: true }) return;
         SettingsStore.NormalizeStatsDate(_stats, DateOnly.FromDateTime(now.LocalDateTime));
 
-        switch (type)
-        {
-            case ReminderType.Water:
-                _stats.WaterCount++;
-                _waterAwaitingResponse = false;
-                _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-                break;
-
-            case ReminderType.Stand:
-                _stats.StandCount++;
-                _standAwaitingResponse = false;
-                _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-                break;
-
-            case ReminderType.Both:
-                _stats.WaterCount++;
-                _stats.StandCount++;
-                _waterAwaitingResponse = false;
-                _standAwaitingResponse = false;
-                _combinedAwaitingResponse = false;
-                _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-                _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-                _combinedRemaining = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-                break;
-        }
+        if (type.HasFlag(ReminderType.Water)) _stats.WaterCount++;
+        if (type.HasFlag(ReminderType.Stand)) _stats.StandCount++;
+        if (type.HasFlag(ReminderType.EyeBreak)) _stats.EyeBreakCount++;
+        timer.Reset();
     }
+
+    private TimerState? FindTimer(ReminderType type) => _timers.FirstOrDefault(t => t.Type == type);
 
     public void SnoozeReminder(ReminderType type)
     {
-        var snooze = TimeSpan.FromMinutes(_settings.SnoozeMinutes);
-        switch (type)
-        {
-            case ReminderType.Water:
-                _waterAwaitingResponse = false;
-                _waterRemaining = snooze;
-                break;
-
-            case ReminderType.Stand:
-                _standAwaitingResponse = false;
-                _standRemaining = snooze;
-                break;
-
-            case ReminderType.Both:
-                if (_combinedAwaitingResponse)
-                {
-                    _combinedAwaitingResponse = false;
-                    _combinedRemaining = snooze;
-                }
-                if (_waterAwaitingResponse)
-                {
-                    _waterAwaitingResponse = false;
-                    _waterRemaining = snooze;
-                }
-                if (_standAwaitingResponse)
-                {
-                    _standAwaitingResponse = false;
-                    _standRemaining = snooze;
-                }
-                break;
-        }
+        if (FindTimer(type) is { AwaitingResponse: true } timer)
+            timer.Reset(TimeSpan.FromMinutes(_settings.SnoozeMinutes));
     }
 
     public void DismissReminder(ReminderType type)
     {
-        switch (type)
-        {
-            case ReminderType.Water:
-                _waterAwaitingResponse = false;
-                _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-                break;
-
-            case ReminderType.Stand:
-                _standAwaitingResponse = false;
-                _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-                break;
-
-            case ReminderType.Both:
-                if (_combinedAwaitingResponse)
-                {
-                    _combinedAwaitingResponse = false;
-                    _combinedRemaining = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-                }
-                if (_waterAwaitingResponse)
-                {
-                    _waterAwaitingResponse = false;
-                    _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-                }
-                if (_standAwaitingResponse)
-                {
-                    _standAwaitingResponse = false;
-                    _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-                }
-                break;
-        }
+        if (FindTimer(type) is { AwaitingResponse: true } timer) timer.Reset();
     }
 
-    public void ResetTimer(ReminderType type)
-    {
-        switch (type)
-        {
-            case ReminderType.Water:
-                _waterAwaitingResponse = false;
-                _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-                break;
-
-            case ReminderType.Stand:
-                _standAwaitingResponse = false;
-                _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-                break;
-
-            case ReminderType.Both:
-                _combinedAwaitingResponse = false;
-                _combinedRemaining = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-                break;
-        }
-    }
+    public void ResetTimer(ReminderType type) => FindTimer(type)?.Reset();
 
     public void PauseFor(TimeSpan? duration, DateTimeOffset now)
     {
@@ -306,32 +154,16 @@ public sealed class ReminderScheduler
         var normalized = newSettings.Clone();
         normalized.Normalize();
 
-        var oldWaterMax = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-        var oldStandMax = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-        var oldCombinedMax = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-
+        // Reuse unchanged schedules so editing another group preserves snoozes and progress.
+        _timers = normalized.GetSchedules().Select(type =>
+        {
+            var previous = FindTimer(type);
+            var minutes = normalized.IntervalMinutes(type);
+            return previous?.Interval == TimeSpan.FromMinutes(minutes)
+                ? previous
+                : new TimerState(type, minutes);
+        }).ToArray();
         _settings = normalized;
-
-        var newWaterMax = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
-        if (newWaterMax != oldWaterMax || _waterRemaining > newWaterMax)
-        {
-            _waterRemaining = newWaterMax;
-            _waterAwaitingResponse = false;
-        }
-
-        var newStandMax = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-        if (newStandMax != oldStandMax || _standRemaining > newStandMax)
-        {
-            _standRemaining = newStandMax;
-            _standAwaitingResponse = false;
-        }
-
-        var newCombinedMax = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-        if (newCombinedMax != oldCombinedMax || _combinedRemaining > newCombinedMax)
-        {
-            _combinedRemaining = newCombinedMax;
-            _combinedAwaitingResponse = false;
-        }
     }
 
     public ReminderSnapshot GetSnapshot(DateTimeOffset now)
@@ -340,14 +172,13 @@ public sealed class ReminderScheduler
 
         var paused = _isPaused && (!_pausedUntil.HasValue || now < _pausedUntil.Value);
         return new ReminderSnapshot(
-            _settings.EnableWaterReminder ? _waterRemaining : null,
-            _settings.EnableStandReminder ? _standRemaining : null,
-            _settings.EnableCombinedReminder ? _combinedRemaining : null,
+            _timers.Select(t => new Countdown(t.Type, t.Remaining)).ToArray(),
             paused,
             paused ? _pausedUntil : null,
             !_settings.IsWithinWorkHours(now.LocalDateTime),
             _stats.WaterCount,
-            _stats.StandCount);
+            _stats.StandCount,
+            _stats.EyeBreakCount);
     }
 
     private TimeSpan ComputeElapsed(DateTimeOffset now)
@@ -368,18 +199,11 @@ public sealed class ReminderScheduler
 
     private void ResetAfterAway()
     {
-        _standAwaitingResponse = false;
-        _standRemaining = TimeSpan.FromMinutes(_settings.StandIntervalMinutes);
-
-        _combinedAwaitingResponse = false;
-        _combinedRemaining = TimeSpan.FromMinutes(_settings.CombinedIntervalMinutes);
-
-        // If water timer had less than a full interval left while the user was away,
-        // avoid ambushing them the exact second they return to their desk.
-        if (_waterAwaitingResponse || _waterRemaining < TimeSpan.FromMinutes(1))
+        foreach (var timer in _timers)
         {
-            _waterAwaitingResponse = false;
-            _waterRemaining = TimeSpan.FromMinutes(_settings.WaterIntervalMinutes);
+            // Keep the original water-only behavior unless it would fire immediately.
+            if (timer.Type != ReminderType.Water || timer.Remaining < TimeSpan.FromMinutes(1))
+                timer.Reset();
         }
     }
 }
