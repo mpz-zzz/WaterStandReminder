@@ -2,18 +2,9 @@ using System.Text.Json;
 
 namespace WaterStandReminder.Core;
 
-public sealed class DailyStats
-{
-    public string Date { get; set; } = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
-    public int WaterCount { get; set; }
-    public int StandCount { get; set; }
-    public int EyeBreakCount { get; set; }
-}
-
 public sealed class PersistedState
 {
     public AppSettings Settings { get; set; } = new();
-    public DailyStats Stats { get; set; } = new();
 }
 
 public sealed class SettingsStore
@@ -58,8 +49,6 @@ public sealed class SettingsStore
 
             state.Settings ??= new AppSettings();
             state.Settings.Normalize();
-            state.Stats ??= new DailyStats();
-            NormalizeStatsDate(state.Stats, DateOnly.FromDateTime(DateTime.Now));
             return state;
         }
         catch
@@ -87,20 +76,18 @@ public sealed class SettingsStore
 
     private static PersistedState CreateDefaultState()
     {
-        var state = new PersistedState();
-        state.Settings.Normalize();
-        return state;
-    }
-
-    internal static void NormalizeStatsDate(DailyStats stats, DateOnly today)
-    {
-        var todayText = today.ToString("yyyy-MM-dd");
-        if (!string.Equals(stats.Date, todayText, StringComparison.Ordinal))
+        // Keep first-run preferences separate from defaults for missing legacy fields.
+        return new PersistedState
         {
-            stats.Date = todayText;
-            stats.WaterCount = 0;
-            stats.StandCount = 0;
-            stats.EyeBreakCount = 0;
-        }
+            Settings = new AppSettings
+            {
+                CombinedTypes = ReminderType.All,
+                CombinedIntervalMinutes = 45,
+                StandIntervalMinutes = 45,
+                PopupDurationSeconds = 1,
+                PlaySound = true,
+                SoundName = "Wood"
+            }
+        };
     }
 }

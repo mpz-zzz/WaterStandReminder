@@ -11,7 +11,7 @@ public partial class SettingsWindow : Window
 {
     private readonly Func<ReminderSnapshot> _getSnapshot;
     private readonly Action<AppSettings> _onSave;
-    private readonly Action<ReminderType> _onTestPopup;
+    private readonly Action<ReminderType, double> _onTestPopup;
     private readonly DispatcherTimer _refreshTimer;
 
     private sealed record Mode(ReminderType Group, string Label);
@@ -32,7 +32,7 @@ public partial class SettingsWindow : Window
         AppSettings currentSettings,
         Func<ReminderSnapshot> getSnapshot,
         Action<AppSettings> onSave,
-        Action<ReminderType> onTestPopup)
+        Action<ReminderType, double> onTestPopup)
     {
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height - 16;
@@ -86,7 +86,6 @@ public partial class SettingsWindow : Window
     private void RefreshSummary()
     {
         var snap = _getSnapshot();
-        StatsBannerText.Text = $"今日完成：喝水 {snap.TodayWaterCount} 次 · 起身 {snap.TodayStandCount} 次 · 远眺 {snap.TodayEyeBreakCount} 次";
 
         if (snap.IsPaused)
         {
@@ -184,7 +183,7 @@ public partial class SettingsWindow : Window
         ScheduleHint.Text = rows.Count switch
         {
             0 => "保存后将关闭所有提醒。",
-            _ when _draft.CombinedTypes.HasFlag(ReminderType.EyeBreak) => "同一组只弹一次，远眺 20 秒结束后整组记为完成。",
+            _ when _draft.CombinedTypes.HasFlag(ReminderType.EyeBreak) => "同一组只弹一次，远眺 20 秒后浮窗自动关闭。",
             _ when _draft.EnableEyeBreakReminder => "远眺时看向 6 米外的物体，让双眼休息 20 秒。",
             1 => "提醒间隔可设为 1–480 分钟。",
             _ => "各自计时，同一时间到期也会分别弹出。"
@@ -193,7 +192,19 @@ public partial class SettingsWindow : Window
 
     private void TestSchedule_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ScheduleRow row }) _onTestPopup(row.Type);
+        if (sender is FrameworkElement { DataContext: ScheduleRow row } && TryReadPopupSeconds(out var seconds))
+            _onTestPopup(row.Type, seconds);
+    }
+
+    private bool TryReadPopupSeconds(out double seconds)
+    {
+        if (AppSettings.TryParsePopupSeconds(PopupDurationBox.Text, out seconds)) return true;
+
+        MessageBox.Show(this, "浮窗时长请填写 0.1 到 60 之间的秒数，例如 0.5 或 1.25。",
+            "输入校验", MessageBoxButton.OK, MessageBoxImage.Warning);
+        PopupDurationBox.Focus();
+        PopupDurationBox.SelectAll();
+        return false;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -211,7 +222,7 @@ public partial class SettingsWindow : Window
             }
         }
 
-        if (!TryParsePositiveInt(PopupDurationBox.Text, 3, 60, "浮窗停留时长", out var popupSec) ||
+        if (!TryReadPopupSeconds(out var popupSec) ||
             !TryParsePositiveInt(SnoozeMinutesBox.Text, 1, 60, "延后时间", out var snoozeMin) ||
             !TryParsePositiveInt(IdleResetBox.Text, 0, 120, "无操作重置时间", out var idleMin))
         {

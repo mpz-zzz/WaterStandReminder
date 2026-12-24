@@ -19,7 +19,6 @@ internal sealed class TrayCoordinator : IDisposable
     private readonly List<ToolStripMenuItem> _statusItems = [];
     private readonly ToolStripMenuItem _testMenu = new("测试提醒");
     private readonly ToolStripMenuItem _resetMenu = new("重置计时");
-    private readonly ToolStripMenuItem _statsStatusItem;
     private readonly ToolStripMenuItem _pauseMenuItem;
     private readonly ToolStripMenuItem _resumeItem;
 
@@ -33,7 +32,7 @@ internal sealed class TrayCoordinator : IDisposable
     {
         _store = new SettingsStore();
         _state = _store.Load();
-        _scheduler = new ReminderScheduler(_state.Settings, _state.Stats);
+        _scheduler = new ReminderScheduler(_state.Settings);
 
         if (_state.Settings.LaunchAtStartup)
         {
@@ -43,7 +42,6 @@ internal sealed class TrayCoordinator : IDisposable
 
         _icon = TrayIconFactory.CreateWaterDropIcon();
 
-        _statsStatusItem = new ToolStripMenuItem { Enabled = false };
         _resumeItem = new ToolStripMenuItem("恢复提醒", null, (_, _) => ResumeReminders());
         _pauseMenuItem = BuildPauseMenu();
 
@@ -111,7 +109,6 @@ internal sealed class TrayCoordinator : IDisposable
             _statusItems.Add(status);
             menu.Items.Add(status);
         }
-        menu.Items.Add(_statsStatusItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_testMenu);
         menu.Items.Add(_pauseMenuItem);
@@ -130,7 +127,7 @@ internal sealed class TrayCoordinator : IDisposable
         _resetMenu.DropDownItems.Clear();
         foreach (var type in _scheduler.Settings.GetSchedules())
         {
-            _testMenu.DropDownItems.Add(type.Label(), null, (_, _) => TriggerTestPopup(type));
+            _testMenu.DropDownItems.Add(type.Label(), null, (_, _) => TriggerTestPopup(type, _scheduler.Settings.PopupDurationSeconds));
             _resetMenu.DropDownItems.Add(type.Label(), null, (_, _) =>
             {
                 if (_activePopup?.Type == type) _activePopup.ResolveAndClose(PopupOutcome.Dismissed);
@@ -181,7 +178,7 @@ internal sealed class TrayCoordinator : IDisposable
         RefreshMenuAndTooltip();
     }
 
-    private void TriggerTestPopup(ReminderType type)
+    private void TriggerTestPopup(ReminderType type, double durationSeconds)
     {
         if (_activePopup is not null && !_isTestPopup)
         {
@@ -190,7 +187,7 @@ internal sealed class TrayCoordinator : IDisposable
         }
 
         var ev = ReminderEvent.Create(type);
-        ShowPopup(ev with { Title = ev.Title + "（测试）" }, isTest: true);
+        ShowPopup(ev with { Title = ev.Title + "（测试）" }, isTest: true, durationSeconds);
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -202,7 +199,7 @@ internal sealed class TrayCoordinator : IDisposable
         var dueEvents = _scheduler.Tick(now, idle, isFullscreen, _isSessionLocked, canShowReminder: _activePopup is null);
         foreach (var ev in dueEvents)
         {
-            ShowPopup(ev, isTest: false);
+            ShowPopup(ev, isTest: false, _scheduler.Settings.PopupDurationSeconds);
         }
 
         if (now.Second % 5 == 0)
@@ -219,7 +216,7 @@ internal sealed class TrayCoordinator : IDisposable
         }
     }
 
-    private void ShowPopup(ReminderEvent ev, bool isTest)
+    private void ShowPopup(ReminderEvent ev, bool isTest, double durationSeconds)
     {
         _activePopup?.ResolveAndClose(PopupOutcome.Dismissed);
 
@@ -231,25 +228,15 @@ internal sealed class TrayCoordinator : IDisposable
         var popup = new ReminderPopupWindow(
             ev,
             _scheduler.Settings.SnoozeMinutes,
-            _scheduler.Settings.PopupDurationSeconds,
+            durationSeconds,
             outcome =>
             {
                 if (!isTest)
                 {
-                    var now = DateTimeOffset.Now;
-                    switch (outcome)
-                    {
-                        case PopupOutcome.Completed:
-                            _scheduler.CompleteReminder(ev.Type, now);
-                            SaveState();
-                            break;
-                        case PopupOutcome.Snoozed:
-                            _scheduler.SnoozeReminder(ev.Type);
-                            break;
-                        default:
-                            _scheduler.DismissReminder(ev.Type);
-                            break;
-                    }
+                    if (outcome == PopupOutcome.Snoozed)
+                        _scheduler.SnoozeReminder(ev.Type);
+                    else
+                        _scheduler.FinishReminder(ev.Type);
                 }
 
                 if (ev.Type.HasFlag(ReminderType.EyeBreak) && outcome == PopupOutcome.Completed && _scheduler.Settings.PlaySound)
@@ -285,7 +272,6 @@ internal sealed class TrayCoordinator : IDisposable
             item.Text = $"{countdown.Type.Label()}  {FormatDuration(countdown.Remaining)}";
         }
 
-        _statsStatusItem.Text = $"今日: 喝水 {snap.TodayWaterCount} 次 · 起身 {snap.TodayStandCount} 次 · 远眺 {snap.TodayEyeBreakCount} 次";
         _resumeItem.Enabled = snap.IsPaused;
 
         string tooltip;

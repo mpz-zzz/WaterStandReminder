@@ -41,7 +41,7 @@ public sealed record ReminderEvent(
 
     public static ReminderEvent Create(ReminderType type)
     {
-        var together = $"\n看向 6 米外的物体，保持 {EyeBreakSeconds} 秒。\n计时结束后一起记为完成。";
+        var together = $"\n看向 6 米外的物体，保持 {EyeBreakSeconds} 秒。";
         return type switch
         {
             ReminderType.Water => new(type, "该喝口水啦", "喝几口水，补充一下水分吧。", "我已喝水"),
@@ -63,10 +63,7 @@ public sealed record ReminderSnapshot(
     IReadOnlyList<Countdown> Countdowns,
     bool IsPaused,
     DateTimeOffset? PausedUntil,
-    bool IsOutsideWorkHours,
-    int TodayWaterCount,
-    int TodayStandCount,
-    int TodayEyeBreakCount)
+    bool IsOutsideWorkHours)
 {
     public TimeSpan? WaterRemaining => Countdowns.FirstOrDefault(x => x.Type == ReminderType.Water)?.Remaining;
     public TimeSpan? StandRemaining => Countdowns.FirstOrDefault(x => x.Type == ReminderType.Stand)?.Remaining;

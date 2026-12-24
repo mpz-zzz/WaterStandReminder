@@ -22,13 +22,12 @@ public enum PopupOutcome
 public partial class ReminderPopupWindow : Window
 {
     private readonly ReminderEvent _reminder;
-    private readonly int _durationSeconds;
+    private readonly double _durationSeconds;
     private readonly DispatcherTimer _autoCloseTimer;
     private readonly Action<PopupOutcome> _onResolved;
 
-    private TimeSpan _remaining;
+    private readonly Stopwatch _displayTimer = new();
     private Stopwatch? _eyeBreakTimer;
-    private bool _isHovered;
     private bool _isClosingAnimated;
 
     public ReminderType Type => _reminder.Type;
@@ -36,21 +35,20 @@ public partial class ReminderPopupWindow : Window
     public ReminderPopupWindow(
         ReminderEvent reminder,
         int snoozeMinutes,
-        int durationSeconds,
+        double durationSeconds,
         Action<PopupOutcome> onResolved)
     {
         InitializeComponent();
 
         _reminder = reminder;
-        _durationSeconds = Math.Clamp(durationSeconds, 3, 60);
-        _remaining = TimeSpan.FromSeconds(_durationSeconds);
+        _durationSeconds = durationSeconds;
         _onResolved = onResolved;
 
         ApplyVisualTheme(reminder, snoozeMinutes);
 
         _autoCloseTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(50)
+            Interval = TimeSpan.FromMilliseconds(durationSeconds < 3 ? 16 : 50)
         };
         _autoCloseTimer.Tick += AutoCloseTimer_Tick;
 
@@ -145,6 +143,7 @@ public partial class ReminderPopupWindow : Window
         PositionOnActiveMonitorBottomRight();
         EnsureTopMostNoActivate();
         PlayShowAnimation();
+        if (!RootCard.IsMouseOver) _displayTimer.Start();
         _autoCloseTimer.Start();
     }
 
@@ -184,11 +183,14 @@ public partial class ReminderPopupWindow : Window
 
     private void PlayShowAnimation()
     {
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+        var entrance = TimeSpan.FromSeconds(Math.Min(0.22, _durationSeconds * 0.2));
+        RootCard.Opacity = 1;
+        var fade = new DoubleAnimation(0, 1, entrance)
         {
+            FillBehavior = FillBehavior.Stop,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        var slide = new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(220))
+        var slide = new DoubleAnimation(16, 0, entrance)
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
@@ -214,28 +216,25 @@ public partial class ReminderPopupWindow : Window
             return;
         }
 
-        if (_isHovered)
-        {
-            return;
-        }
+        if (!_displayTimer.IsRunning) return;
 
-        _remaining -= _autoCloseTimer.Interval;
-        if (_remaining <= TimeSpan.Zero)
-        {
-            ProgressFill.Width = 0;
-            ResolveAndClose(PopupOutcome.Dismissed);
-            return;
-        }
-
-        var ratio = Math.Clamp(_remaining.TotalSeconds / _durationSeconds, 0, 1);
-        ProgressFill.Width = Math.Max(0, (ActualWidth - 16) * ratio);
+        // Dispatcher ticks may be late. Measure actual unhovered time and include
+        // the fade in the selected duration, even for sub-second reminders.
+        var remaining = Math.Max(0, _durationSeconds - _displayTimer.Elapsed.TotalSeconds);
+        ProgressFill.Width = (ActualWidth - 16) * remaining / _durationSeconds;
+        var fadeSeconds = Math.Min(0.16, _durationSeconds * 0.2);
+        RootCard.Opacity = Math.Min(1, remaining / fadeSeconds);
+        if (remaining <= 0) ResolveAndClose(PopupOutcome.Dismissed, animate: false);
     }
 
     private void RootCard_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
-        => _isHovered = true;
+    {
+        _displayTimer.Stop();
+        RootCard.Opacity = 1;
+    }
 
     private void RootCard_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
-        => _isHovered = false;
+        => _displayTimer.Start();
 
     private void CompleteButton_Click(object sender, RoutedEventArgs e)
     {
@@ -261,7 +260,7 @@ public partial class ReminderPopupWindow : Window
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => ResolveAndClose(PopupOutcome.Dismissed);
 
-    public void ResolveAndClose(PopupOutcome outcome)
+    public void ResolveAndClose(PopupOutcome outcome, bool animate = true)
     {
         if (_isClosingAnimated)
         {
@@ -272,6 +271,11 @@ public partial class ReminderPopupWindow : Window
         _autoCloseTimer.Stop();
 
         _onResolved(outcome);
+        if (!animate)
+        {
+            Close();
+            return;
+        }
 
         var fadeOut = new DoubleAnimation(RootCard.Opacity, 0, TimeSpan.FromMilliseconds(160));
         fadeOut.Completed += (_, _) => Close();

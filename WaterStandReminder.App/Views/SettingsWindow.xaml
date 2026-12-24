@@ -81,7 +81,7 @@
         </Grid.RowDefinitions>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <!-- Today summary banner -->
+                <!-- Countdown banner -->
                 <Border Background="#E0F2FE"
                         BorderBrush="#BAE6FD"
                         BorderThickness="1"
@@ -93,20 +93,13 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock x:Name="StatsBannerText"
-                                       Text="今日完成：喝水 0 次 · 起身 0 次 · 远眺 0 次"
-                                       TextWrapping="Wrap"
-                                       FontSize="13.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="#0369A1" />
-                            <TextBlock x:Name="CountdownBannerText"
-                                       Text="距离下次提醒：计算中..."
-                                       TextWrapping="Wrap"
-                                       FontSize="12"
-                                       Foreground="#0C4A6E"
-                                       Margin="0,3,0,0" />
-                        </StackPanel>
+                        <TextBlock x:Name="CountdownBannerText"
+                                   Text="正在计算下次提醒时间…"
+                                   TextWrapping="Wrap"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="#0369A1" />
                         <TextBlock Grid.Column="1"
                                    Text="💧"
                                    Foreground="#0369A1"
@@ -169,9 +162,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="浮窗自动消失时长" VerticalAlignment="Center" Foreground="#334155" />
+                            <TextBlock Text="浮窗自动消失时长（0.1–60 秒）" VerticalAlignment="Center" Foreground="#334155" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <TextBox x:Name="PopupDurationBox" Style="{StaticResource NumberBox}" Text="8" />
+                                <TextBox x:Name="PopupDurationBox" Style="{StaticResource NumberBox}" Text="8"
+                                         AutomationProperties.Name="浮窗自动消失时长（秒）"
+                                         ToolTip="可填写小数，如 0.5 或 1.25。点击上方的「测试」即可预览。" />
                                 <TextBlock Text="秒" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#475569" />
                             </StackPanel>
                         </Grid>
@@ -254,7 +249,7 @@
 
         <DockPanel Grid.Row="1" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="保存并应用" Click="Save_Click" />
-            <TextBlock Text="测试不会改变计时和今日完成次数" Foreground="#64748B" VerticalAlignment="Center" />
+            <TextBlock Text="测试不会改变当前倒计时" Foreground="#64748B" VerticalAlignment="Center" />
         </DockPanel>
     </Grid>
 </Window>

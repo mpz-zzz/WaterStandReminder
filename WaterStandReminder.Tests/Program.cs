@@ -7,19 +7,22 @@ var tests = new (string Name, Action Run)[]
     ("Fullscreen video watching keeps counting and still fires reminders despite idle input", TestFullscreenKeepsCountingAndFires),
     ("Non-fullscreen idle resets stand timer", TestNonFullscreenIdleResetsStandTimer),
     ("Session lock >= idle threshold resets stand timer upon unlock", TestSessionLockResetsAfterIdle),
-    ("Complete increments daily count and resets timer", TestCompleteIncrementsAndResets),
+    ("Finishing resets only the due timer", TestFinishResetsTimer),
     ("Snooze reschedules reminder by snooze minutes", TestSnoozeReschedules),
     ("Separate timers stay separate on simultaneous expiry", TestSeparateReminders),
     ("Every selection and grouping covers each activity exactly once", TestAllSchedules),
     ("Changing groups keeps unaffected timers and ignores stale completions", TestRegroup),
     ("Legacy combined settings load and new groups round-trip", TestGroupPersistence),
     ("Combined reminder schedule fires Both and supports snooze", TestCombinedReminderSchedule),
-    ("Eye break fires after 20 minutes and counts only completion", TestEyeBreakLifecycle),
+    ("Eye break fires after 20 minutes and restarts after closing", TestEyeBreakLifecycle),
     ("Eye breaks and combined reminders wait for a free popup", TestOverlappingReminders),
     ("Eye break timer respects settings, pause and time away", TestEyeBreakSettings),
     ("Pause for duration blocks reminders until expiry", TestPauseForDuration),
     ("Work hours filtering works inside and outside window", TestWorkHoursFiltering),
-    ("SettingsStore saves and loads persisted state", TestSettingsStoreRoundTrip)
+    ("Popup duration accepts fractions and enforces bounds", TestPopupDuration),
+    ("Fresh installs use the combined preset, upgrades keep existing preferences", TestFirstRunPreset),
+    ("SettingsStore saves and loads persisted state", TestSettingsStoreRoundTrip),
+    ("Legacy completion data is discarded without changing reminders", TestLegacySettingsOnly)
 };
 
 foreach (var (name, run) in tests)
@@ -163,7 +166,7 @@ static void TestSessionLockResetsAfterIdle()
     AssertEqual(TimeSpan.FromMinutes(10), snap.StandRemaining, "Unlocking after >=5m lock should reset stand timer");
 }
 
-static void TestCompleteIncrementsAndResets()
+static void TestFinishResetsTimer()
 {
     var scheduler = CreateScheduler();
     var now = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.FromHours(8));
@@ -172,9 +175,8 @@ static void TestCompleteIncrementsAndResets()
     var events = AdvanceMinutes(scheduler, ref now, 10);
     AssertEqual(1, events.Count, "Water reminder should trigger");
 
-    scheduler.CompleteReminder(ReminderType.Water, now);
+    scheduler.FinishReminder(ReminderType.Water);
     var snap = scheduler.GetSnapshot(now);
-    AssertEqual(1, snap.TodayWaterCount, "Water count should increment");
     AssertEqual(TimeSpan.FromMinutes(10), snap.WaterRemaining, "Water timer should reset");
 }
 
@@ -212,13 +214,12 @@ static void TestSeparateReminders()
 
     var events = AdvanceMinutes(scheduler, ref now, 10);
     AssertEqual(ReminderType.Water, events.Single().Type, "First separate event");
-    scheduler.CompleteReminder(ReminderType.Water, now);
-    AssertEqual(0, scheduler.Stats.StandCount, "Stand must still be awaiting its own popup");
+    scheduler.FinishReminder(ReminderType.Water);
+    AssertEqual(TimeSpan.Zero, scheduler.GetSnapshot(now).StandRemaining, "Stand should remain due");
     var next = scheduler.Tick(now.AddSeconds(1), TimeSpan.Zero, false, false).Single();
     AssertEqual(ReminderType.Stand, next.Type, "Second separate event");
-    scheduler.CompleteReminder(next.Type, now);
-    AssertEqual(1, scheduler.Stats.WaterCount, "Each timer should increment once");
-    AssertEqual(1, scheduler.Stats.StandCount, "Stand count mismatch");
+    scheduler.FinishReminder(next.Type);
+    AssertEqual(TimeSpan.FromMinutes(10), scheduler.GetSnapshot(now).StandRemaining, "Stand should restart");
 }
 
 static void TestAllSchedules()
@@ -253,11 +254,8 @@ static void TestAllSchedules()
                 AssertEqual(group, type, "Expected chosen group first");
             AssertTrue(!type.IsGroup() || type == group, "Unwanted grouping");
             seen |= type;
-            scheduler.CompleteReminder(type, now);
-            scheduler.CompleteReminder(type, now);
-            AssertEqual(seen.HasFlag(ReminderType.Water) ? 1 : 0, scheduler.Stats.WaterCount, "Water count mismatch");
-            AssertEqual(seen.HasFlag(ReminderType.Stand) ? 1 : 0, scheduler.Stats.StandCount, "Stand count mismatch");
-            AssertEqual(seen.HasFlag(ReminderType.EyeBreak) ? 1 : 0, scheduler.Stats.EyeBreakCount, "Eye count mismatch");
+            scheduler.FinishReminder(type);
+            AssertEqual(TimeSpan.FromMinutes(1), scheduler.GetSnapshot(now).Countdowns.Single(t => t.Type == type).Remaining, "Group should restart");
         }
         AssertEqual(enabled, seen, "Missing or extra reminders");
     }
@@ -280,9 +278,8 @@ static void TestRegroup()
     var updated = scheduler.Settings.Clone();
     updated.CombinedTypes = ReminderType.None;
     scheduler.UpdateSettings(updated);
-    scheduler.CompleteReminder(due.Type, now);
+    scheduler.FinishReminder(due.Type);
     var snap = scheduler.GetSnapshot(now);
-    AssertEqual(0, snap.TodayWaterCount + snap.TodayEyeBreakCount, "Counted obsolete group");
     AssertEqual(TimeSpan.FromMinutes(13), snap.StandRemaining, "Lost unchanged stand progress");
     AssertEqual(TimeSpan.FromMinutes(10), snap.WaterRemaining, "Water interval not restored");
     AssertEqual(TimeSpan.FromMinutes(20), snap.EyeBreakRemaining, "Eye interval not restored");
@@ -363,16 +360,12 @@ static void TestEyeBreakLifecycle()
     scheduler.SnoozeReminder(reminder.Type);
     AssertEqual(0, AdvanceMinutes(scheduler, ref now, 4).Count, "Snooze ended early");
     AssertEqual(reminder, AdvanceMinutes(scheduler, ref now, 1).Single(), "Snooze lost the reminder");
-    scheduler.DismissReminder(reminder.Type);
-    AssertEqual(0, scheduler.GetSnapshot(now).TodayEyeBreakCount, "Dismissal counted as a break");
+    scheduler.FinishReminder(reminder.Type);
     AssertEqual(TimeSpan.FromMinutes(20), scheduler.GetSnapshot(now).EyeBreakRemaining, "Dismiss should reset interval");
     var next = AdvanceMinutes(scheduler, ref now, 20).Single();
-    scheduler.CompleteReminder(next.Type, now);
+    scheduler.FinishReminder(next.Type);
     var snap = scheduler.GetSnapshot(now);
-    AssertEqual(1, snap.TodayEyeBreakCount, "Completed break was not counted");
-    AssertEqual(0, snap.TodayStandCount + snap.TodayWaterCount, "Eye break counted as water or stand");
     AssertEqual(TimeSpan.FromMinutes(20), snap.EyeBreakRemaining, "Completion should reset interval");
-    AssertEqual(0, scheduler.GetSnapshot(now.AddDays(1)).TodayEyeBreakCount, "Eye count should reset daily");
 }
 
 static void TestOverlappingReminders()
@@ -388,18 +381,16 @@ static void TestOverlappingReminders()
     AssertEqual(ReminderType.WaterStand, AdvanceMinutes(scheduler, ref tick, 2).Single().Type, "Keep combined popup");
     tick = tick.AddSeconds(5);
     AssertEqual(0, scheduler.Tick(tick, TimeSpan.Zero, false, false, canShowReminder: false).Count, "Replaced a busy popup");
-    scheduler.CompleteReminder(ReminderType.WaterStand, tick);
+    scheduler.FinishReminder(ReminderType.WaterStand);
     tick = tick.AddSeconds(1);
     var eye = scheduler.Tick(tick, TimeSpan.Zero, false, false).Single();
     AssertEqual(ReminderType.EyeBreak, eye.Type, "Lost simultaneous eye break");
     tick = tick.AddSeconds(20);
     scheduler.Tick(tick, TimeSpan.Zero, false, false, canShowReminder: false);
-    scheduler.CompleteReminder(eye.Type, tick);
+    scheduler.FinishReminder(eye.Type);
     var snap = scheduler.GetSnapshot(tick);
     AssertEqual(TimeSpan.FromSeconds(99), snap.CombinedRemaining, "Combined countdown should continue during eye break");
-    AssertEqual(1, snap.TodayWaterCount, "Unexpected water count");
-    AssertEqual(1, snap.TodayStandCount, "Unexpected stand count");
-    AssertEqual(1, snap.TodayEyeBreakCount, "Unexpected eye break count");
+    AssertEqual(TimeSpan.FromMinutes(2), snap.EyeBreakRemaining, "Eye timer should restart");
 }
 
 static void TestEyeBreakSettings()
@@ -483,13 +474,6 @@ static void TestSettingsStoreRoundTrip()
                 SoundName = "Pop",
                 KeepCountingDuringFullscreen = true,
                 LaunchAtStartup = false
-            },
-            Stats = new DailyStats
-            {
-                Date = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"),
-                WaterCount = 4,
-                StandCount = 3,
-                EyeBreakCount = 7
             }
         };
 
@@ -500,9 +484,6 @@ static void TestSettingsStoreRoundTrip()
         AssertEqual(false, loaded.Settings.LaunchAtStartup, "LaunchAtStartup mismatch");
         AssertEqual(true, loaded.Settings.PlaySound, "PlaySound mismatch");
         AssertEqual("Pop", loaded.Settings.SoundName, "Selected sound was not saved");
-        AssertEqual(4, loaded.Stats.WaterCount, "WaterCount mismatch");
-        AssertEqual(3, loaded.Stats.StandCount, "StandCount mismatch");
-        AssertEqual(7, loaded.Stats.EyeBreakCount, "EyeBreakCount mismatch");
         AssertEqual(false, loaded.Settings.EnableEyeBreakReminder, "Eye break was re-enabled");
         AssertEqual(25, loaded.Settings.EyeBreakIntervalMinutes, "Eye break interval changed");
 
@@ -518,4 +499,88 @@ static void TestSettingsStoreRoundTrip()
     {
         if (File.Exists(tempFile)) File.Delete(tempFile);
     }
+}
+
+static void TestLegacySettingsOnly()
+{
+    var file = Path.Combine(Path.GetTempPath(), $"wsr-settings-{Guid.NewGuid():N}.json");
+    try
+    {
+        File.WriteAllText(file, """
+            {
+              "Settings": { "CombinedTypes": 7, "CombinedIntervalMinutes": 45, "PlaySound": true, "SoundName": "Pop" },
+              "Stats": { "Date": "2026-12-24", "WaterCount": 7, "StandCount": 4, "EyeBreakCount": 2 }
+            }
+            """);
+        var store = new SettingsStore(file);
+        var state = store.Load();
+        var scheduler = new ReminderScheduler(state.Settings);
+        DateTimeOffset now = DateTime.Today.AddHours(23).AddMinutes(30);
+        scheduler.Tick(now, TimeSpan.Zero, false, false);
+        var reminder = AdvanceMinutes(scheduler, ref now, 45).Single();
+        AssertEqual(ReminderType.All, reminder.Type, "Lost original grouping across midnight");
+        scheduler.FinishReminder(reminder.Type);
+        AssertEqual(TimeSpan.FromMinutes(45), scheduler.GetSnapshot(now).CombinedRemaining, "Lost interval");
+        store.Save(state);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+        AssertEqual("Settings", json.RootElement.EnumerateObject().Single().Name, "Unexpected stored data");
+        AssertEqual("Pop", store.Load().Settings.SoundName, "Lost chime");
+    }
+    finally { File.Delete(file); }
+}
+
+static void TestPopupDuration()
+{
+    foreach (var input in new[] { "0", "-1", "0.09", "61", "", "NaN", "Infinity", "1.2.3", "1,000", "1e1" })
+        AssertTrue(!AppSettings.TryParsePopupSeconds(input, out _), $"Accepted {input}");
+
+    var path = Path.Combine(Path.GetTempPath(), $"wsr-duration-{Guid.NewGuid():N}.json");
+    try
+    {
+        var store = new SettingsStore(path);
+        File.WriteAllText(path, """{"Settings":{"PopupDurationSeconds":3,"CombinedIntervalMinutes":45}}""");
+        var state = store.Load();
+        AssertEqual(3d, state.Settings.PopupDurationSeconds, "Legacy integer duration lost");
+        foreach (var (input, expected) in new[] { ("0.1", 0.1), (".5", 0.5), (" 1.25 ", 1.25), ("2.9", 2.9), ("60", 60d) })
+        {
+            AssertTrue(AppSettings.TryParsePopupSeconds(input, out var value), $"Rejected {input}");
+            state.Settings.PopupDurationSeconds = value;
+            store.Save(state);
+            AssertEqual(expected, store.Load().Settings.PopupDurationSeconds, "Duration changed on disk");
+        }
+        foreach (var (value, expected) in new[] { (0d, 0.1), (99d, 60d), (double.NaN, 8d) })
+        {
+            state.Settings.PopupDurationSeconds = value;
+            state.Settings.Normalize();
+            AssertEqual(expected, state.Settings.PopupDurationSeconds, "Invalid duration not normalized");
+        }
+    }
+    finally { File.Delete(path); }
+}
+
+static void TestFirstRunPreset()
+{
+    var path = Path.Combine(Path.GetTempPath(), $"wsr-first-{Guid.NewGuid():N}.json");
+    try
+    {
+        var store = new SettingsStore(path);
+        var settings = store.Load().Settings;
+        var scheduler = new ReminderScheduler(settings);
+        var countdown = scheduler.GetSnapshot(DateTimeOffset.Now).Countdowns.Single();
+        AssertEqual(ReminderType.All, countdown.Type, "Default group mismatch");
+        AssertEqual(TimeSpan.FromMinutes(45), countdown.Remaining, "Default interval mismatch");
+        AssertEqual(1d, settings.PopupDurationSeconds, "Default popup duration mismatch");
+        AssertTrue(settings.PlaySound && settings.SoundName == "Wood", "Default chime mismatch");
+
+        File.WriteAllText(path, """
+            {"Settings":{"CombinedTypes":0,"EnableStandReminder":false,"PopupDurationSeconds":8,
+              "PlaySound":false,"SoundName":"Pop","LaunchAtStartup":false},"Stats":{"WaterCount":3}}
+            """);
+        var existing = store.Load().Settings;
+        AssertTrue(existing.GetSchedules().SequenceEqual([ReminderType.Water, ReminderType.EyeBreak]), "Upgrade regrouped reminders");
+        AssertEqual(8d, existing.PopupDurationSeconds, "Upgrade replaced popup duration");
+        AssertTrue(!existing.PlaySound && existing.SoundName == "Pop", "Upgrade replaced chime settings");
+        AssertTrue(!existing.LaunchAtStartup, "Upgrade changed startup");
+    }
+    finally { File.Delete(path); }
 }

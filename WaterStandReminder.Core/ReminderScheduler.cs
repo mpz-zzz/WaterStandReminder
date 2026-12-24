@@ -5,7 +5,6 @@ public sealed class ReminderScheduler
     private static readonly TimeSpan MaxTickDelta = TimeSpan.FromSeconds(60);
 
     private AppSettings _settings;
-    private readonly DailyStats _stats;
 
     private sealed class TimerState(ReminderType type, int minutes)
     {
@@ -28,14 +27,12 @@ public sealed class ReminderScheduler
     private bool _isPaused;
     private DateTimeOffset? _pausedUntil;
 
-    public ReminderScheduler(AppSettings settings, DailyStats? stats = null)
+    public ReminderScheduler(AppSettings settings)
     {
         _settings = settings;
-        _stats = stats ?? new DailyStats();
         UpdateSettings(settings);
     }
 
-    public DailyStats Stats => _stats;
     public AppSettings Settings => _settings;
 
     public IReadOnlyList<ReminderEvent> Tick(
@@ -45,8 +42,6 @@ public sealed class ReminderScheduler
         bool isSessionLocked,
         bool canShowReminder = true)
     {
-        SettingsStore.NormalizeStatsDate(_stats, DateOnly.FromDateTime(now.LocalDateTime));
-
         var elapsed = ComputeElapsed(now);
         _lastTickAt = now;
 
@@ -109,18 +104,6 @@ public sealed class ReminderScheduler
         return [ReminderEvent.Create(due.Type)];
     }
 
-    public void CompleteReminder(ReminderType type, DateTimeOffset now)
-    {
-        var timer = FindTimer(type);
-        if (timer is not { AwaitingResponse: true }) return;
-        SettingsStore.NormalizeStatsDate(_stats, DateOnly.FromDateTime(now.LocalDateTime));
-
-        if (type.HasFlag(ReminderType.Water)) _stats.WaterCount++;
-        if (type.HasFlag(ReminderType.Stand)) _stats.StandCount++;
-        if (type.HasFlag(ReminderType.EyeBreak)) _stats.EyeBreakCount++;
-        timer.Reset();
-    }
-
     private TimerState? FindTimer(ReminderType type) => _timers.FirstOrDefault(t => t.Type == type);
 
     public void SnoozeReminder(ReminderType type)
@@ -129,7 +112,7 @@ public sealed class ReminderScheduler
             timer.Reset(TimeSpan.FromMinutes(_settings.SnoozeMinutes));
     }
 
-    public void DismissReminder(ReminderType type)
+    public void FinishReminder(ReminderType type)
     {
         if (FindTimer(type) is { AwaitingResponse: true } timer) timer.Reset();
     }
@@ -168,17 +151,12 @@ public sealed class ReminderScheduler
 
     public ReminderSnapshot GetSnapshot(DateTimeOffset now)
     {
-        SettingsStore.NormalizeStatsDate(_stats, DateOnly.FromDateTime(now.LocalDateTime));
-
         var paused = _isPaused && (!_pausedUntil.HasValue || now < _pausedUntil.Value);
         return new ReminderSnapshot(
             _timers.Select(t => new Countdown(t.Type, t.Remaining)).ToArray(),
             paused,
             paused ? _pausedUntil : null,
-            !_settings.IsWithinWorkHours(now.LocalDateTime),
-            _stats.WaterCount,
-            _stats.StandCount,
-            _stats.EyeBreakCount);
+            !_settings.IsWithinWorkHours(now.LocalDateTime));
     }
 
     private TimeSpan ComputeElapsed(DateTimeOffset now)

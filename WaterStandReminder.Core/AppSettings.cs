@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace WaterStandReminder.Core;
@@ -20,7 +21,15 @@ public sealed class AppSettings
     public int EyeBreakIntervalMinutes { get; set; } = 20;
 
     public int SnoozeMinutes { get; set; } = 5;
-    public int PopupDurationSeconds { get; set; } = 8;
+    public const double MinPopupSeconds = 0.1;
+    public const double MaxPopupSeconds = 60;
+    public double PopupDurationSeconds { get; set; } = 8;
+
+    public static bool TryParsePopupSeconds(string text, out double seconds)
+    {
+        return double.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out seconds)
+            && seconds is >= MinPopupSeconds and <= MaxPopupSeconds;
+    }
 
     /// <summary>
     /// Minutes of keyboard/mouse inactivity after which the user is considered away
@@ -90,7 +99,9 @@ public sealed class AppSettings
         CombinedIntervalMinutes = Math.Clamp(CombinedIntervalMinutes, 1, 480);
         EyeBreakIntervalMinutes = Math.Clamp(EyeBreakIntervalMinutes, 1, 480);
         SnoozeMinutes = Math.Clamp(SnoozeMinutes, 1, 60);
-        PopupDurationSeconds = Math.Clamp(PopupDurationSeconds, 3, 60);
+        PopupDurationSeconds = double.IsFinite(PopupDurationSeconds)
+            ? Math.Clamp(PopupDurationSeconds, MinPopupSeconds, MaxPopupSeconds)
+            : 8;
         IdleResetMinutes = Math.Clamp(IdleResetMinutes, 0, 120);
         WorkStartHour = Math.Clamp(WorkStartHour, 0, 23);
         WorkStartMinute = Math.Clamp(WorkStartMinute, 0, 59);
