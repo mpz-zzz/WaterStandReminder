@@ -569,7 +569,7 @@ static void TestFirstRunPreset()
         var countdown = scheduler.GetSnapshot(DateTimeOffset.Now).Countdowns.Single();
         AssertEqual(ReminderType.All, countdown.Type, "Default group mismatch");
         AssertEqual(TimeSpan.FromMinutes(45), countdown.Remaining, "Default interval mismatch");
-        AssertEqual(1d, settings.PopupDurationSeconds, "Default popup duration mismatch");
+        AssertEqual(2d, settings.PopupDurationSeconds, "Default popup duration mismatch");
         AssertTrue(settings.PlaySound && settings.SoundName == "Wood", "Default chime mismatch");
 
         File.WriteAllText(path, """

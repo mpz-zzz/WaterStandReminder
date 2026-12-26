@@ -78,25 +78,10 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left icon badge -->
-                <Border x:Name="IconBadge"
-                        Grid.Column="0"
-                        Width="38"
-                        Height="38"
-                        CornerRadius="10"
-                        VerticalAlignment="Top"
-                        Background="#2238BDF8"
-                        Margin="0,1,11,0">
-                    <Grid>
-                        <TextBlock x:Name="IconGlyph"
-                                   Text="💧"
-                                   FontSize="19"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                        <Path x:Name="EyeIcon" Visibility="Collapsed"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Stroke="#C4B5FD" StrokeThickness="1.8" StrokeLineJoin="Round"
-                              Data="M1,8 Q12,-6 23,8 Q12,22 1,8 Z M15,8 A3,3 0 1 1 9,8 A3,3 0 1 1 15,8 Z" />
-                    </Grid>
+                <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10"
+                        VerticalAlignment="Top" Background="#F1F5FF" Margin="0,1,11,0">
+                    <Image Width="28" Height="28" Source="/Assets/Pause.png"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
                 </Border>
 
                 <!-- Title, message, action buttons -->

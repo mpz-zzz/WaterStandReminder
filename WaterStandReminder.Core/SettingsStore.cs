@@ -84,7 +84,7 @@ public sealed class SettingsStore
                 CombinedTypes = ReminderType.All,
                 CombinedIntervalMinutes = 45,
                 StandIntervalMinutes = 45,
-                PopupDurationSeconds = 1,
+                PopupDurationSeconds = 2,
                 PlaySound = true,
                 SoundName = "Wood"
             }

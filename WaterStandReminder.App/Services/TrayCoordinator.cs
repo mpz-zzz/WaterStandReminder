@@ -40,7 +40,7 @@ internal sealed class TrayCoordinator : IDisposable
             StartupManager.SetEnabled(true);
         }
 
-        _icon = TrayIconFactory.CreateWaterDropIcon();
+        _icon = TrayIconFactory.Create();
 
         _resumeItem = new ToolStripMenuItem("恢复提醒", null, (_, _) => ResumeReminders());
         _pauseMenuItem = BuildPauseMenu();
@@ -97,7 +97,7 @@ internal sealed class TrayCoordinator : IDisposable
 
     public void ShowBalloonTip(string title, string text)
     {
-        _trayIcon.ShowBalloonTip(3000, title, text, ToolTipIcon.Info);
+        _trayIcon.ShowBalloonTip(3000, title, text, ToolTipIcon.None);
     }
 
     private ContextMenuStrip BuildContextMenu()

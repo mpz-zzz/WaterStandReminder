@@ -102,33 +102,21 @@ public partial class ReminderPopupWindow : Window
             case ReminderType.StandEye:
             case ReminderType.All:
             case ReminderType.EyeBreak:
-                IconGlyph.Visibility = Visibility.Collapsed;
-                EyeIcon.Visibility = Visibility.Visible;
-                IconBadge.Background = CreateBrush(40, 167, 139, 250);
                 CompleteButton.Background = CreateBrush(255, 109, 75, 205);
                 ProgressFill.Fill = CreateBrush(255, 196, 181, 253);
                 break;
 
             case ReminderType.Water:
-                IconGlyph.Text = "💧";
-                IconGlyph.FontSize = 19;
-                IconBadge.Background = CreateBrush(34, 56, 189, 248);
                 CompleteButton.Background = CreateBrush(255, 14, 165, 233);
                 ProgressFill.Fill = CreateBrush(255, 56, 189, 248);
                 break;
 
             case ReminderType.Stand:
-                IconGlyph.Text = "🚶";
-                IconGlyph.FontSize = 19;
-                IconBadge.Background = CreateBrush(34, 52, 211, 153);
                 CompleteButton.Background = CreateBrush(255, 16, 185, 129);
                 ProgressFill.Fill = CreateBrush(255, 52, 211, 153);
                 break;
 
             case ReminderType.WaterStand:
-                IconGlyph.Text = "💧🚶";
-                IconGlyph.FontSize = 13.5;
-                IconBadge.Background = CreateBrush(34, 45, 212, 191);
                 CompleteButton.Background = CreateBrush(255, 13, 148, 136);
                 ProgressFill.Fill = CreateBrush(255, 45, 212, 191);
                 break;
