@@ -1,57 +1,97 @@
-# WaterStandReminder · 喝水、起身与远眺提醒
+# WaterStandReminder
 
-WaterStandReminder 常驻 Windows 系统托盘，到时间就在屏幕右下角提醒你喝水、起身或远眺。浮窗不会抢走键盘焦点，打字时可以继续输入。
+**[下载 WaterStandReminder](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.2.2/WaterStandReminder-v1.2.2-win-x64.zip)**　Windows 64 位（x64） · v1.2.2 · ZIP · 约 77 MB
 
-**[下载 Windows x64 版 · v1.2.2](https://github.com/mpz-zzz/WaterStandReminder/releases/download/v1.2.2/WaterStandReminder-v1.2.2-win-x64.zip)**　·　[更新说明与校验值](https://github.com/mpz-zzz/WaterStandReminder/releases/tag/v1.2.2)　·　[所有发行版](https://github.com/mpz-zzz/WaterStandReminder/releases)
+## 开始使用
 
-下载上方的 ZIP，完整解压到固定文件夹，双击 `WaterStandReminder.exe`。压缩包已包含 .NET 10 桌面运行环境。首次手动启动会打开设置，之后双击托盘水滴图标即可修改设置。
+1. 右键点击下载的压缩包，选择「全部提取」，解压到一个固定的文件夹。
+2. 打开解压后的文件夹，双击 **`WaterStandReminder.exe`**。看到设置窗口顶部的倒计时，提醒就已启用。
 
-**首次使用**时，每 45 分钟一起提醒喝水、起身和远眺，铃声为「暖木轻敲」，浮窗停留 1 秒。开机自启动默认开启。想多留一点时间点击「开始远眺」，可以把浮窗时长调到 5 秒，或把鼠标移到浮窗上暂停自动关闭。
+首次使用时，默认每 **45 分钟**提醒一次。点击「测试」可以立即预览提醒，修改设置后点击「保存并应用」。
 
-**从旧版升级**时，请先右键托盘图标选择「退出」，将新版完整解压到原程序目录，再启动程序。已有设置会保留，倒计时从头开始。
+下载包解压后的文件比图中多。如果看不到 `.exe`，请双击图中蓝色选中的 **WaterStandReminder**，它的类型是「应用程序」。
 
-## v1.2.2 更新
+[![在文件夹中双击蓝色选中的 WaterStandReminder.exe](docs/images/reminder-launch.png)](docs/images/reminder-launch.png)
 
-- 移除设置页和托盘菜单中的完成次数。程序不再记录完成次数，旧统计会在下次保存配置时移除。
-- 「浮窗自动消失时长」可设为 **0.1–60 秒**，支持小数。输入 `0.5`、`1.25` 或 `2.9` 后，点击对应提醒行的「测试」即可预览。自动淡出时间已包含在设定时长内。
-- 点击「开始远眺」后，即使浮窗时长只设为 1 秒，也会保留完整的 20 秒倒计时。
+## 软件介绍
 
-## 设置与提醒
+WaterStandReminder 会在 Windows 屏幕右下角提醒你喝水、起身活动和看看远处。三项提醒可以合并，也可以分别设置时间。弹窗出现时，你可以继续打字。
 
-### 自由组合提醒
+<a href="docs/images/combined-reminder.png"><img src="docs/images/combined-reminder.png" width="410" alt="喝水、起身和远眺同时提醒时的浮窗"></a>
 
-双击托盘图标，在「提醒项目」中勾选喝水、起身活动、远眺护眼中的任意几项，再选择「提醒方式」。每行对应一个倒计时，可设为 1–480 分钟。点行末的「测试」即可预览这组浮窗，测试不会改变正式倒计时。点「保存并应用」后生效。
+### 打开设置
+
+保存后，设置窗口会关闭，程序继续在后台运行。双击电脑右下角时钟旁的提醒图标，就能重新打开设置。找不到图标时，可以先点时钟旁的向上箭头 `∧`，或再次双击 `WaterStandReminder.exe`。
+
+下载版 v1.2.2 使用水滴图标。把鼠标停在图标上，可以查看倒计时或当前状态。
+
+默认开启「开机自动启动」。如果希望手动启动，取消勾选窗口底部的这一项，再点击「保存并应用」。
+
+<a href="docs/images/reminder-settings.png"><img src="docs/images/reminder-settings.png" width="480" alt="设置窗口示例，每 45 分钟同时提醒三件事，浮窗已改成 2 秒"></a>
+
+### 设置提醒项目和间隔
+
+在「提醒项目」里勾选需要的项目，再选择「提醒方式」。每一行单独计时，间隔可以设置为 1 到 480 分钟。
 
 | 提醒方式 | 设置示例 | 提醒效果 |
 | --- | --- | --- |
-| 分开提醒 | 喝水 45 分钟、起身 50 分钟、远眺 20 分钟 | 各自计时。恰好一起到点时依次弹出，分别确认 |
-| 全部同时提醒 | 三项都勾选，每 45 分钟 | 一个浮窗提醒三件事，延后对整组生效 |
-| 两项同时，另一项单独 | 喝水和起身每 45 分钟，远眺每 20 分钟 | 任意两项可组合，第三项独立计时 |
+| 只勾选「喝水」 | 30 分钟 | 每 30 分钟提醒喝水 |
+| 全部同时提醒 | 三项都勾选，设为 45 分钟 | 一个浮窗提醒三件事 |
+| 喝水和起身同时提醒，远眺单独提醒 | 喝水和起身 45 分钟，远眺 20 分钟 | 两组分别计时 |
+| 分开提醒 | 喝水 45 分钟，起身 50 分钟，远眺 20 分钟 | 三项各自计时，同时到点时依次弹出 |
 
-只选一项时直接填写间隔。取消全部勾选可关闭提醒。旧版的「同时提醒喝水与起立」会自动转换成喝水和起身一组，保留原有合并间隔。每个项目只参与一个倒计时。
+点击每行右侧的「测试」可以预览这组提醒，不会改变正式倒计时。取消全部勾选并保存可以关闭所有提醒。
 
-### 远眺护眼
+### 调整浮窗时长和远眺倒计时
 
-点击「开始远眺」，看向约 6 米外的物体 20 秒。计时结束后浮窗自动关闭，开启铃声时还会再响一声。想按[美国国家眼科研究所的 20-20-20 建议](https://www.nei.nih.gov/eye-health-information/healthy-vision/nei-for-kids/healthy-vision-tips)单独安排远眺，可以选择「喝水 + 起身 同时提醒，远眺单独提醒」，将远眺间隔设为 20 分钟。
+浮窗默认停留 **1 秒**，上图已改为 **2 秒**。如果来不及点按钮，可以把「浮窗自动消失时长」改成 **5 秒**，或将鼠标移到浮窗上暂停自动关闭。时长可以设为 0.1 到 60 秒，支持小数。
 
-### 新版界面
+点击「开始远眺」后，浮窗会单独倒数 **20 秒**，计时结束后自动关闭。开启铃声时，结束后还会再响一声。
 
-<p align="center">
-  <a href="docs/images/settings.png"><img src="docs/images/settings.png" width="49%" alt="首次使用时三项每 45 分钟同时提醒，浮窗停留 1 秒，使用暖木轻敲铃声"></a>
-  <a href="docs/images/combined-reminder.png"><img src="docs/images/combined-reminder.png" width="42%" alt="选择全部同时提醒时，三项共用一个浮窗，可以开始远眺或延后"></a>
-</p>
+### 延后或暂停提醒
 
-左图为首次使用时的设置，右图为三项同时到期时的浮窗。点击图片可查看大图。
+- **延后一次。** 点击浮窗上的「延后 5 分钟」。延后时间可以设为 1 到 60 分钟，合并提醒时整组一起延后。
+- **暂停所有提醒。** 右键点击水滴，选择「专注免打扰（暂停）」，可以暂停 30 分钟、1 小时、2 小时，或暂停直至手动恢复。要提前恢复，在同一菜单中点击「恢复提醒」。
+- **只在指定时段提醒。** 勾选「仅在指定时段提醒」，填写开始和结束时间，例如 `09:00` 到 `18:00`。时间段可以跨过午夜。
 
-### 其他设置
+### 铃声、全屏和空闲设置
 
-- **铃声与试听**。内置暖木轻敲、柔音钢琴、双声气泡、林间鸟鸣、轻拨琴弦、静心钟声和清澈水滴 7 款铃声。点击「试听」即可比较音色，不会改变计时。如需静音，取消勾选「提醒时播放铃声」，点击「保存并应用」。
-- **暂时不方便**。在浮窗里点击「延后」，或右键托盘图标，暂停 30 分钟、1 小时、2 小时，或暂停到手动恢复。
-- **全屏与空闲**。可以在全屏看视频时继续计时，也可以设置离开电脑多久后重置久坐和远眺计时。
+- **铃声**默认是「暖木轻敲」。下拉菜单里有 7 种声音，选一种点「试听」。想只看浮窗，就取消勾选「提醒时播放铃声」。
+- **全屏看视频**时，即使很久没动鼠标，默认也会继续计时并弹窗。想整场都不被打扰，可以在水滴菜单里暂停提醒。
+- **离开电脑**一段时间后，起身和远眺的计时可以重新开始。「无操作时重置久坐和远眺计时」默认是 5 分钟，填 `0` 可以关闭这个功能。
 
-如需关闭开机自启动，取消勾选「开机自动启动」并保存。要完全退出程序，请右键托盘图标并选择「退出」。
+### 查看倒计时和退出程序
 
-## 从源码运行
+| 操作 | 方法 |
+| --- | --- |
+| 查看距离下次提醒还有多久 | 双击水滴，查看设置窗口顶部的倒计时 |
+| 关闭设置窗口，继续提醒 | 修改设置后点击「保存并应用」，没有修改时直接关闭窗口 |
+| 完全退出 | 右键点击水滴，选择「退出」 |
+
+<details>
+<summary>找不到程序或没有收到提醒</summary>
+
+如果看不到 `.exe`，在解压后的文件夹里找到名称为 `WaterStandReminder`、类型为「应用程序」的文件。请将它和解压出来的其他文件放在一起。
+
+双击水滴，查看设置窗口顶部的状态。如果显示已暂停、当前处于非提醒时段或未开启任何提醒，检查暂停菜单、指定时段和提醒项目。倒计时正常时，可以把浮窗时长改为 5 秒，再点击「测试」。
+
+</details>
+
+<details>
+<summary>已经装过旧版，怎样保留设置？</summary>
+
+先右键点水滴，选「退出」。把新版压缩包里的文件全部解压到原来放 `WaterStandReminder.exe` 的文件夹，替换旧版程序文件后重新打开。原有设置会保留，倒计时从头开始。v1.2.2 已取消完成次数统计。
+
+设置保存在 `%LOCALAPPDATA%\WaterStandReminder\state.json`。如果程序发生未处理的错误，会尝试在同一文件夹写入 `error.log`。
+
+[查看各版本的下载文件和更新说明](https://github.com/mpz-zzz/WaterStandReminder/releases)
+
+</details>
+
+<details>
+<summary>开发者说明 · 从源码运行、测试和打包</summary>
+
+#### 从源码运行
 
 在 Windows 上安装 .NET 10 SDK。在包含本文件的目录打开 PowerShell，执行以下命令。
 
@@ -60,7 +100,7 @@ dotnet build .\WaterStandReminder.App\WaterStandReminder.App.csproj -c Release
 .\WaterStandReminder.App\bin\Release\net10.0-windows\WaterStandReminder.exe
 ~~~
 
-## 运行测试
+#### 运行测试
 
 核心逻辑在 `WaterStandReminder.Core` 中。`WaterStandReminder.Tests` 是独立的控制台测试程序，需要单独执行。
 
@@ -68,7 +108,7 @@ dotnet build .\WaterStandReminder.App\WaterStandReminder.App.csproj -c Release
 dotnet run --project .\WaterStandReminder.Tests\WaterStandReminder.Tests.csproj -c Release
 ~~~
 
-## 从源码生成依赖 .NET 的精简包
+#### 从源码生成依赖 .NET 的精简包
 
 ~~~powershell
 dotnet publish .\WaterStandReminder.App\WaterStandReminder.App.csproj -c Release --self-contained false -o .\publish
@@ -77,11 +117,11 @@ Copy-Item -LiteralPath .\LICENSE -Destination .\publish\LICENSE
 
 将 `publish` 目录中的程序、DLL、两个 JSON 文件和 `LICENSE` 一起分发。调试符号文件（`.pdb`）可以省略。自行构建的这个精简包需要另装 .NET 10 桌面运行时。页面顶部的 Windows 下载包已包含运行环境。
 
-## 本地数据
+</details>
 
-设置保存在 `%LOCALAPPDATA%\WaterStandReminder\state.json` 中。程序发生未处理异常时会尝试在同一目录写入 `error.log`。
+---
 
-## 开源许可
+**开源许可**
 
 WaterStandReminder 的原创代码采用 [MIT 许可证](LICENSE)。分发软件副本或其中的实质性部分时，请保留版权声明和许可声明。
 
